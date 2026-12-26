@@ -728,7 +728,7 @@ export function Chat({
   const canType = status.kind !== "sending" && status.kind !== "loading";
   const busy = status.kind === "sending";
   answeringRef.current = answeringLine != null;
-  const composePlaceholder = draft.text.length === 0 ? (busy ? "waiting…" : "message") : null;
+  const composePlaceholder = draft.text.length === 0 ? (busy ? "Waiting…" : "Type a message…") : null;
   const cursorOn = useCursorBlink(canType, draft.text, draft.caret);
   const cursorStyle = cursorCellStyle(canType, cursorOn);
   const headerActive = status.kind !== "idle" || answeringLine != null;

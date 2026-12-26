@@ -84,7 +84,7 @@ test("cursor cell style: inverse when on, plain when blink off, dim when the pro
   assert.equal(CURSOR_BLINK_MS, 530);
 });
 
-test("empty prompt: placeholder is English 'message', and the blink-off cursor keeps a 1-column space", async () => {
+test("empty prompt: placeholder is English 'Type a message…', and the blink-off cursor keeps a 1-column space", async () => {
   const chat = mountChat();
   try {
     await sleep(250);
@@ -92,7 +92,7 @@ test("empty prompt: placeholder is English 'message', and the blink-off cursor k
     assert.ok(on.length >= 3, "prompt block rendered");
     const onText = on[1]!;
     assert.match(onText, /\x1b\[7m \x1b\[27m/, "cursor block visible on the empty prompt");
-    assert.match(stripAnsi(onText), /^ {3} {2}message\s*$/, "placeholder 'message' one space after the cursor cell");
+    assert.match(stripAnsi(onText), /^ {3} {2}Type a message…\s*$/, "placeholder 'Type a message…' one space after the cursor cell");
     assert.doesNotMatch(stripAnsi(chat.last()), /Escribe/);
 
     await sleep(CURSOR_BLINK_MS + 80);
