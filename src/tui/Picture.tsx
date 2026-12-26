@@ -6,13 +6,15 @@ import type { TranscriptRow } from "./layout.js";
 type Props = {
   row: TranscriptRow;
   inner: number;
+  /** Background of the user message block, when the picture belongs to a user turn. */
+  backgroundColor?: string;
 };
 
 /**
  * Kitty when the reserved block is fully on-screen (Ghostty). Half-block if
  * ink-picture reports the placement as partial. Never dumps APC from <Text>.
  */
-export function Picture({ row, inner }: Props) {
+export function Picture({ row, inner, backgroundColor }: Props) {
   const src = row.image ? localImagePath(row.image) : undefined;
   const cols = Math.max(8, Math.min(IMAGE_CELL_COLS, inner));
   const alt = row.image?.alt?.trim() || "image";
@@ -22,6 +24,7 @@ export function Picture({ row, inner }: Props) {
       height={IMAGE_CELL_ROWS}
       justifyContent={row.align === "end" ? "flex-end" : "flex-start"}
       overflow="hidden"
+      backgroundColor={backgroundColor}
     >
       {src ? (
         <Image
@@ -33,7 +36,7 @@ export function Picture({ row, inner }: Props) {
           protocol={{ full: "kitty" }}
         />
       ) : (
-        <Text dimColor color="yellow" wrap="truncate">
+        <Text dimColor color="yellow" backgroundColor={backgroundColor} wrap="truncate">
           {row.text || imagePlaceholder(row.image ?? {})}
         </Text>
       )}

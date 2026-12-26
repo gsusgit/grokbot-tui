@@ -185,12 +185,12 @@ test("transcript rows carry spans only when a message has Markdown", () => {
   assert.ok(body?.spans?.some((s) => s.text === "there" && s.bold));
 });
 
-test("right-aligned user Markdown keeps spans aligned with padded text", () => {
+test("left-aligned user Markdown keeps spans matching the row text", () => {
   const rows = turnsToRows([{ id: "1", role: "user", speaker: "you", text: "my **bold** text" }], 40, "Dev");
   const body = rows.find((r) => r.kind === "body");
   assert.ok(body);
-  assert.equal(body.text.length, 40);
-  assert.ok(body.text.endsWith("my bold text"));
+  assert.equal(body.text, "my bold text");
+  assert.equal(body.align, "start");
   assert.equal(body.spans?.map((s) => s.text).join(""), body.text);
 });
 

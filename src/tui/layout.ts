@@ -17,8 +17,9 @@ export type TranscriptRow = {
   spans?: MdSpan[];
 };
 
-export function turnAlign(role: ChatTurn["role"]): TranscriptAlign {
-  return role === "user" ? "end" : "start";
+/** Every turn starts at the left edge; user turns are told apart by their background block. */
+export function turnAlign(_role: ChatTurn["role"]): TranscriptAlign {
+  return "start";
 }
 
 /** Both user and assistant wrap to this fraction of the transcript pane. */

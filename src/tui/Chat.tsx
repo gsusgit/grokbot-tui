@@ -30,6 +30,7 @@ import {
   type TranscriptRow,
 } from "./layout.js";
 import { IMAGE_CELL_ROWS, imagePlaceholder } from "./images.js";
+import { loadUserBlockTheme } from "./theme.js";
 import { Picture } from "./Picture.js";
 import {
   consumeMouseInput,
@@ -116,23 +117,20 @@ function clippedPictureLabel(row: TranscriptRow, firstVisible: boolean): string 
   return imagePlaceholder(row.image ?? {});
 }
 
-/**
- * Subtle sender bar drawn in the transcript's left padding column, so it costs
- * no content width and row text/scroll stay exactly as laid out.
- */
-function turnBar(row: TranscriptRow): { char: string; color?: string } {
-  if (row.kind === "empty" || row.role == null) return { char: " " };
-  if (row.role === "user") return { char: "▎", color: "cyan" };
-  if (row.kind === "speaker") return { char: "▎", color: speakerColor(row.text) };
-  return { char: "▎", color: "green" };
-}
+type UserBlock = { background: string; accent: string };
 
-function withTurnBar(row: TranscriptRow, node: ReactNode, key: string): ReactNode {
-  const bar = turnBar(row);
+/**
+ * User turns get a soft full-width background block from the Omarchy theme.
+ * Bot turns stay plain on the terminal background, with no sender bar.
+ */
+function withUserBlock(row: TranscriptRow, node: ReactNode, key: string, theme: UserBlock): ReactNode {
+  if (row.role !== "user" || row.kind === "empty") return node;
   return (
-    <Box key={key} flexDirection="row" flexShrink={0}>
+    <Box key={key} flexDirection="row" width="100%" flexShrink={0} backgroundColor={theme.background}>
       <Box width={1} flexShrink={0}>
-        <Text color={bar.color}>{bar.char}</Text>
+        <Text color={theme.accent} backgroundColor={theme.background}>
+          ▎
+        </Text>
       </Box>
       <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">
         {node}
@@ -141,7 +139,7 @@ function withTurnBar(row: TranscriptRow, node: ReactNode, key: string): ReactNod
   );
 }
 
-function renderTranscriptRows(rows: TranscriptRow[], inner: number): ReactNode[] {
+function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserBlock): ReactNode[] {
   const out: React.ReactNode[] = [];
   const owner: TranscriptRow[] = [];
   const push = (node: ReactNode, ownerRow: TranscriptRow) => {
@@ -151,29 +149,35 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number): ReactNode[]
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     if (!row) continue;
+    const isUser = row.role === "user";
+    const bg = isUser && row.kind !== "empty" ? theme.background : undefined;
     if (row.kind === "picture" && isFullPictureRun(rows, i)) {
-      push(<Picture key={row.pictureId ?? `pic-${i}`} row={row} inner={inner} />, row);
+      push(<Picture key={row.pictureId ?? `pic-${i}`} row={row} inner={isUser ? inner - 1 : inner} backgroundColor={bg} />, row);
       i += IMAGE_CELL_ROWS - 1;
       continue;
     }
     if (row.kind === "picture") {
       const firstVisible = i === 0 || rows[i - 1]?.pictureId !== row.pictureId;
       push(
-        <Text key={`p-${row.pictureId ?? i}-${i}`} dimColor color="yellow" wrap="truncate">
+        <Text key={`p-${row.pictureId ?? i}-${i}`} dimColor color="yellow" backgroundColor={bg} wrap="truncate">
           {clippedPictureLabel(row, firstVisible)}
         </Text>,
         row,
-        );
+      );
       continue;
     }
     if (row.kind === "empty") {
       push(<Text key={`e-${i}`}> </Text>, row);
       continue;
     }
-    const isUser = row.align === "end";
     if (row.kind === "body" && row.spans && row.spans.length > 0) {
       push(
-        <Text key={`md-${i}-${row.text.trimStart().slice(0, 16)}`} color={isUser ? "cyan" : "white"} wrap="truncate">
+        <Text
+          key={`md-${i}-${row.text.trimStart().slice(0, 16)}`}
+          color={isUser ? "cyan" : "white"}
+          backgroundColor={bg}
+          wrap="truncate"
+        >
           {row.spans.map((span, k) => (
             <Text
               key={k}
@@ -183,13 +187,14 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number): ReactNode[]
               underline={span.underline}
               dimColor={span.dim}
               color={span.color}
+              backgroundColor={bg}
             >
               {span.text}
             </Text>
           ))}
         </Text>,
         row,
-        );
+      );
       continue;
     }
     const color = isUser
@@ -205,14 +210,15 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number): ReactNode[]
         bold={row.kind === "speaker"}
         dimColor={row.kind === "image" || row.kind === "quote"}
         color={color}
+        backgroundColor={bg}
         wrap="truncate"
       >
         {row.text}
       </Text>,
       row,
-      );
+    );
   }
-  return out.map((node, k) => withTurnBar(owner[k]!, node, 'bar-' + k));
+  return out.map((node, k) => withUserBlock(owner[k]!, node, `block-${k}`, theme));
 }
 
 export function Chat({
@@ -278,6 +284,8 @@ export function Chat({
 
   const { width, height } = termSize(columns, rows);
   const inner = innerWidth(width);
+  // Re-read (cached by mtime) each render so a theme switch applies without restarting.
+  const userBlock = loadUserBlockTheme();
   const composeLaid = layoutCompose(draft.text, draft.caret, inner);
   const composeInner = composeInnerHeight(composeLaid.lines.length);
   const composeView = visibleComposeWindow(composeLaid.lines, composeLaid.line, composeInner);
@@ -740,8 +748,7 @@ export function Chat({
         justifyContent={TRANSCRIPT_JUSTIFY}
         borderStyle="round"
         borderColor="gray"
-        paddingLeft={0}
-        paddingRight={1}
+        paddingX={1}
         paddingBottom={padBottom}
         height={transcriptH}
         overflow="hidden"
@@ -755,7 +762,7 @@ export function Chat({
           ) : (
             <>
               {view.clipped ? <Text dimColor>···</Text> : null}
-              {renderTranscriptRows(view.rows, inner)}
+              {renderTranscriptRows(view.rows, inner, userBlock)}
               {view.moreBelow ? <Text dimColor>···</Text> : null}
             </>
           )}

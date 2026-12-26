@@ -137,7 +137,7 @@ test("assistant send-message turns keep the body without a 1:1 speaker label", (
   assert.ok(rows.some((row) => row.kind === "body" && row.text.includes("hello from the bot")));
 });
 
-test("user rows align end and assistant rows align start", () => {
+test("user rows and assistant rows both align start (left)", () => {
   const turns: ChatTurn[] = [
     { id: "1", role: "user", speaker: "you", text: "hi there" },
     { id: "2", role: "assistant", speaker: "send-message", text: "hello" },
@@ -145,7 +145,7 @@ test("user rows align end and assistant rows align start", () => {
   const rows = turnsToRows(turns, 20, "Dev");
   const user = rows.filter((row) => row.role === "user" && row.kind !== "empty");
   const bot = rows.filter((row) => row.role === "assistant" && row.kind !== "empty");
-  assert.ok(user.length > 0 && user.every((row) => row.align === "end"));
+  assert.ok(user.length > 0 && user.every((row) => row.align === "start"));
   assert.ok(bot.length > 0 && bot.every((row) => row.align === "start"));
   assert.equal(
     rows.some((row) => row.kind === "speaker"),
@@ -166,12 +166,11 @@ test("short user line and wrapped user turn share one left column; assistant sta
     40,
     "Dev",
   );
-  const hi = short.find((row) => row.kind === "body" && row.align === "end");
-  const hello = short.find((row) => row.kind === "body" && row.align === "start");
+  const hi = short.find((row) => row.kind === "body" && row.role === "user");
+  const hello = short.find((row) => row.kind === "body" && row.role === "assistant");
   assert.ok(hi && hello);
-  assert.equal(hi.text.trimStart(), "hi");
-  assert.equal(hi.text.length, 40);
-  assert.equal(firstContentCol(hi.text), 38);
+  assert.equal(hi.text, "hi");
+  assert.equal(firstContentCol(hi.text), 0);
   assert.equal(hello.text, "hello");
   assert.equal(firstContentCol(hello.text), 0);
 
@@ -183,22 +182,12 @@ test("short user line and wrapped user turn share one left column; assistant sta
     20,
     "Dev",
   );
-  const userBodies = wrapped.filter((row) => row.kind === "body" && row.align === "end");
-  const bot = wrapped.find((row) => row.kind === "body" && row.align === "start");
+  const userBodies = wrapped.filter((row) => row.kind === "body" && row.role === "user");
+  const bot = wrapped.find((row) => row.kind === "body" && row.role === "assistant");
   assert.ok(userBodies.length > 1, "user turn should wrap onto several lines");
   const starts = userBodies.map((row) => firstContentCol(row.text));
-  assert.ok(starts.every((col) => col === starts[0]));
-  assert.ok((starts[0] ?? -1) > 0);
-  const contents = userBodies.map((row) => row.text.trimStart());
-  const longest = Math.max(...contents.map((line) => line.length));
-  assert.ok(
-    userBodies.some((row) => row.text.length === 20 && row.text.trimStart().length === longest),
-    "longest user line should meet the right edge",
-  );
-  assert.ok(
-    userBodies.some((row) => row.text.trimStart().length < longest),
-    "shorter wrapped lines stay left-aligned in the block, not independently right-padded",
-  );
+  assert.ok(starts.every((col) => col === 0), "user lines start at the left edge");
+  assert.ok(userBodies.every((row) => row.text === row.text.trimStart()));
   assert.equal(bot?.text, "ok");
   assert.equal(firstContentCol(bot?.text ?? ""), 0);
 });
@@ -221,13 +210,11 @@ test("empty thinking turns are skipped but send-message bodies are kept", () => 
   assert.ok(rows.some((row) => row.kind === "body" && row.text === "visible reply"));
 });
 
-test("user text that fits the pane is a single right-hugging left-aligned line", () => {
+test("user text that fits the pane is a single left-aligned line", () => {
   const rows = turnsToRows([{ id: "1", role: "user", speaker: "you", text: "hello there" }], 40, "Dev");
   const bodies = rows.filter((row) => row.kind === "body");
   assert.equal(bodies.length, 1);
-  assert.equal(bodies[0]?.text.length, 40);
-  assert.ok(bodies[0]?.text.endsWith("hello there"));
-  assert.ok(bodies[0]?.text.startsWith(" "));
+  assert.equal(bodies[0]?.text, "hello there");
 });
 
 test("only strings longer than 90% of the pane wrap, on both sides", () => {
@@ -308,7 +295,7 @@ test("image turns render a placeholder; text-only turns do not", () => {
   );
   const imageRow = withImage.find((row) => row.kind === "image");
   assert.ok(imageRow);
-  assert.equal(imageRow.align, "end");
+  assert.equal(imageRow.align, "start");
   assert.match(imageRow.text, /\[image\]/);
   assert.match(imageRow.text, /shot\.png/);
   const textOnly = turnsToRows([{ id: "1", role: "user", speaker: "you", text: "hi" }], 40, "Dev");
@@ -350,7 +337,7 @@ test("layout has no bubble chrome on turns; 1:1 uses two empties, rooms one", ()
   );
 });
 
-test("long user and assistant lines wrap at 90% of the pane; short user still right-hugs", () => {
+test("long user and assistant lines wrap at 90% of the pane; short user starts at the left", () => {
   const pane = 40;
   const col = wrapWidth(pane);
   assert.equal(MESSAGE_WRAP_RATIO, 0.9);
@@ -364,24 +351,22 @@ test("long user and assistant lines wrap at 90% of the pane; short user still ri
     pane,
     "Dev",
   );
-  const userBodies = rows.filter((row) => row.kind === "body" && row.align === "end");
-  const botBodies = rows.filter((row) => row.kind === "body" && row.align === "start");
+  const userBodies = rows.filter((row) => row.kind === "body" && row.role === "user");
+  const botBodies = rows.filter((row) => row.kind === "body" && row.role === "assistant");
   assert.ok(userBodies.length > 1);
   assert.ok(botBodies.length > 1);
   assert.ok(userBodies.every((row) => row.text.trimStart().length <= col));
   assert.ok(botBodies.every((row) => row.text.length <= col));
-  assert.ok(
-    userBodies.some((row) => row.text.length === pane && row.text.trimStart().length === col),
-    "longest user line is the 90% column, padded so it sits on the right",
-  );
+  assert.ok(userBodies.some((row) => row.text.length === col), "longest user line is the 90% column");
+  assert.equal(firstContentCol(userBodies[0]?.text ?? "x"), 0);
   assert.ok(botBodies.some((row) => row.text.length === col));
   assert.equal(firstContentCol(botBodies[0]?.text ?? "x"), 0);
 
   const short = turnsToRows([{ id: "s", role: "user", speaker: "you", text: "hi" }], pane, "Dev");
   const hi = short.find((row) => row.kind === "body");
   assert.ok(hi);
-  assert.equal(hi.text.length, pane);
-  assert.equal(firstContentCol(hi.text), pane - 2);
+  assert.equal(hi.text, "hi");
+  assert.equal(firstContentCol(hi.text), 0);
 });
 
 test("consecutive assistant turns have one blank; consecutive user none; user↔assistant two in 1:1", () => {
@@ -485,8 +470,8 @@ test("1:1 rows have no speaker labels; channels label members only", () => {
     oneToOne.some((row) => row.kind === "speaker"),
     false,
   );
-  assert.ok(oneToOne.some((row) => row.kind === "body" && row.align === "end"));
-  assert.ok(oneToOne.some((row) => row.kind === "body" && row.align === "start"));
+  assert.ok(oneToOne.some((row) => row.kind === "body" && row.role === "user" && row.align === "start"));
+  assert.ok(oneToOne.some((row) => row.kind === "body" && row.role === "assistant" && row.align === "start"));
 
   const ctx = {
     agentName: "project X",
