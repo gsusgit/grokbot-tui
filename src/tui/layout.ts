@@ -1,6 +1,7 @@
 import type { AgentMember, ChatImage, ChatTurn } from "../client/types.js";
 import { MIN_COMPOSE_INNER } from "./compose.js";
 import { IMAGE_CELL_ROWS, imagePlaceholder, imagesFromText, localImagePath, mergeImages, pictureKey } from "./images.js";
+import { hasStyling, renderMarkdown, type MdSpan } from "./markdown.js";
 
 export type TranscriptAlign = "start" | "end";
 
@@ -12,6 +13,8 @@ export type TranscriptRow = {
   image?: ChatImage;
   pictureId?: string;
   pictureSlot?: number;
+  /** Styled pieces of `text` when the row contains Markdown. Absent for plain rows. */
+  spans?: MdSpan[];
 };
 
 export function turnAlign(role: ChatTurn["role"]): TranscriptAlign {
@@ -224,13 +227,18 @@ export function turnsToRows(
       pending.push({ kind: "quote", text: `↪ ${turn.quote}`.slice(0, bodyWidth), role: turn.role, align });
     }
     if (bodyText.trim().length > 0) {
-      const lines = turn.card ? wrapCard(bodyText, bodyWidth) : wrapText(bodyText, bodyWidth);
+      // Cards stay verbatim: a path or command inside a card must stay visible as written.
+      const lines: Array<{ text: string; spans?: MdSpan[] }> = turn.card
+        ? wrapCard(bodyText, bodyWidth).map((text) => ({ text }))
+        : renderMarkdown(bodyText, bodyWidth);
+      const styled = !turn.card && hasStyling(lines as ReturnType<typeof renderMarkdown>);
       for (const line of lines) {
         pending.push({
           kind: turn.card ? "card" : "body",
-          text: line,
+          text: line.text,
           role: turn.role,
           align,
+          ...(styled && line.spans ? { spans: line.spans } : {}),
         });
       }
     }
@@ -268,7 +276,11 @@ export function turnsToRows(
       for (let j = 0; j < pending.length; j++) {
         const row = pending[j];
         const text = padded[j];
-        if (row && text != null) pending[j] = { ...row, text };
+        if (row && text != null) {
+          const pad = text.length - row.text.length;
+          const spans = row.spans && pad > 0 ? [{ text: " ".repeat(pad) }, ...row.spans] : row.spans;
+          pending[j] = spans ? { ...row, text, spans } : { ...row, text };
+        }
       }
     }
     rows.push(...pending);

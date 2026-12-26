@@ -116,30 +116,82 @@ function clippedPictureLabel(row: TranscriptRow, firstVisible: boolean): string 
   return imagePlaceholder(row.image ?? {});
 }
 
+/**
+ * Subtle sender bar drawn in the transcript's left padding column, so it costs
+ * no content width and row text/scroll stay exactly as laid out.
+ */
+function turnBar(row: TranscriptRow): { char: string; color?: string } {
+  if (row.kind === "empty" || row.role == null) return { char: " " };
+  if (row.role === "user") return { char: "▎", color: "cyan" };
+  if (row.kind === "speaker") return { char: "▎", color: speakerColor(row.text) };
+  return { char: "▎", color: "green" };
+}
+
+function withTurnBar(row: TranscriptRow, node: ReactNode, key: string): ReactNode {
+  const bar = turnBar(row);
+  return (
+    <Box key={key} flexDirection="row" flexShrink={0}>
+      <Box width={1} flexShrink={0}>
+        <Text color={bar.color}>{bar.char}</Text>
+      </Box>
+      <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">
+        {node}
+      </Box>
+    </Box>
+  );
+}
+
 function renderTranscriptRows(rows: TranscriptRow[], inner: number): ReactNode[] {
   const out: React.ReactNode[] = [];
+  const owner: TranscriptRow[] = [];
+  const push = (node: ReactNode, ownerRow: TranscriptRow) => {
+    out.push(node);
+    owner.push(ownerRow);
+  };
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     if (!row) continue;
     if (row.kind === "picture" && isFullPictureRun(rows, i)) {
-      out.push(<Picture key={row.pictureId ?? `pic-${i}`} row={row} inner={inner} />);
+      push(<Picture key={row.pictureId ?? `pic-${i}`} row={row} inner={inner} />, row);
       i += IMAGE_CELL_ROWS - 1;
       continue;
     }
     if (row.kind === "picture") {
       const firstVisible = i === 0 || rows[i - 1]?.pictureId !== row.pictureId;
-      out.push(
+      push(
         <Text key={`p-${row.pictureId ?? i}-${i}`} dimColor color="yellow" wrap="truncate">
           {clippedPictureLabel(row, firstVisible)}
         </Text>,
-      );
+        row,
+        );
       continue;
     }
     if (row.kind === "empty") {
-      out.push(<Text key={`e-${i}`}> </Text>);
+      push(<Text key={`e-${i}`}> </Text>, row);
       continue;
     }
     const isUser = row.align === "end";
+    if (row.kind === "body" && row.spans && row.spans.length > 0) {
+      push(
+        <Text key={`md-${i}-${row.text.trimStart().slice(0, 16)}`} color={isUser ? "cyan" : "white"} wrap="truncate">
+          {row.spans.map((span, k) => (
+            <Text
+              key={k}
+              bold={span.bold}
+              italic={span.italic}
+              strikethrough={span.strike}
+              underline={span.underline}
+              dimColor={span.dim}
+              color={span.color}
+            >
+              {span.text}
+            </Text>
+          ))}
+        </Text>,
+        row,
+        );
+      continue;
+    }
     const color = isUser
       ? "cyan"
       : row.kind === "speaker"
@@ -147,7 +199,7 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number): ReactNode[]
         : row.kind === "image" || row.kind === "card"
           ? "yellow"
           : "white";
-    out.push(
+    push(
       <Text
         key={`${row.kind}-${i}-${row.text.trimStart().slice(0, 16)}`}
         bold={row.kind === "speaker"}
@@ -157,9 +209,10 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number): ReactNode[]
       >
         {row.text}
       </Text>,
-    );
+      row,
+      );
   }
-  return out;
+  return out.map((node, k) => withTurnBar(owner[k]!, node, 'bar-' + k));
 }
 
 export function Chat({
@@ -687,7 +740,8 @@ export function Chat({
         justifyContent={TRANSCRIPT_JUSTIFY}
         borderStyle="round"
         borderColor="gray"
-        paddingX={1}
+        paddingLeft={0}
+        paddingRight={1}
         paddingBottom={padBottom}
         height={transcriptH}
         overflow="hidden"
