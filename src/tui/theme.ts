@@ -6,6 +6,8 @@ import { join } from "node:path";
 export type UserBlockTheme = {
   /** Ink backgroundColor: "#rrggbb" from the Omarchy theme, or an ANSI name as fallback. */
   background: string;
+  /** Prompt block background, distinct from the user-message background and the page background. */
+  promptBackground: string;
   /** Color of the user's sender bar. */
   accent: string;
   mode: "light" | "dark" | "unknown";
@@ -14,6 +16,7 @@ export type UserBlockTheme = {
 
 export const FALLBACK_USER_BLOCK: UserBlockTheme = {
   background: "blackBright",
+  promptBackground: "black",
   accent: "cyan",
   mode: "unknown",
   source: "fallback",
@@ -84,7 +87,18 @@ export function userBlockFromColors(colors: Record<string, string>): UserBlockTh
     chosen = candidates.find((c) => differs(c, background) && luminance(c) > bgLum) ?? null;
     if (!chosen) chosen = mix(background, [255, 255, 255], 0.08);
   }
-  return { background: rgbToHex(chosen), accent, mode, source: "omarchy" };
+  const userBg = chosen;
+  const promptCandidates =
+    mode === "light"
+      ? [hexToRgb(colors.darker_background), hexToRgb(colors.lighter_background), hexToRgb(colors.dark_background)]
+      : [hexToRgb(colors.darker_background), hexToRgb(colors.dark_background)];
+  let prompt = promptCandidates.find(
+    (c) => differs(c, background) && differs(c, userBg),
+  ) ?? null;
+  if (!prompt) {
+    prompt = mode === "light" ? mix(background, [0, 0, 0], 0.12) : mix(background, [0, 0, 0], 0.22);
+  }
+  return { background: rgbToHex(userBg), promptBackground: rgbToHex(prompt), accent, mode, source: "omarchy" };
 }
 
 export function defaultThemePaths(home = homedir()): string[] {

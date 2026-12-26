@@ -121,7 +121,7 @@ function clippedPictureLabel(row: TranscriptRow, firstVisible: boolean): string 
   return imagePlaceholder(row.image ?? {});
 }
 
-type UserBlock = { background: string; accent: string };
+type UserBlock = { background: string; promptBackground: string; accent: string };
 
 /**
  * User turns render as an OpenCode-style background block: no left bar,
@@ -158,7 +158,13 @@ function composeLineIsFirst(
 
 /** Empty padded row of the prompt block, fully painted with the theme background. */
 function ComposeBlockRow({ background, width }: { background: string; width: number }) {
-  return <Text backgroundColor={background} wrap="truncate">{" ".repeat(Math.max(0, width))}</Text>;
+  return (
+    <Text wrap="truncate">
+      {" "}
+      <Text backgroundColor={background}>{" ".repeat(Math.max(0, width - 2))}</Text>
+      {" "}
+    </Text>
+  );
 }
 
 function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserBlock): ReactNode[] {
@@ -315,8 +321,9 @@ export function Chat({
   const inner = innerWidth(width, 1, 0);
   // Re-read (cached by mtime) each render so a theme switch applies without restarting.
   const userBlock = loadUserBlockTheme();
-  // Prompt block: left padding (2) + "❯ " (2), no left bar.
-  const composeWidth = Math.max(4, width - 4);
+  // Prompt block shares the transcript column: 1 col margin each side,
+  // then 2 cols of inner padding + "❯ " (2). No left bar.
+  const composeWidth = Math.max(4, width - 6);
   const composeLaid = layoutCompose(draft.text, draft.caret, composeWidth);
   const composeInner = composeInnerHeight(composeLaid.lines.length);
   const composeView = visibleComposeWindow(composeLaid.lines, composeLaid.line, composeInner);
@@ -792,20 +799,22 @@ export function Chat({
       </Box>
 
       <Box flexDirection="column" height={composeInner + 2 * COMPOSE_PAD_Y} overflow="hidden" flexShrink={0}>
-        <ComposeBlockRow background={userBlock.background} width={width} />
+        <ComposeBlockRow background={userBlock.promptBackground} width={width} />
         {composeView.lines.map((line, i) => {
           const onCaret = i === composeView.line;
           const mark = composeLineIsFirst(composeView, composeLaid, i) ? "❯ " : "  ";
-          const bg = userBlock.background;
+          const bg = userBlock.promptBackground;
           if (!onCaret) {
             const body = line.length === 0 ? "" : line;
             const used = 2 + 2 + body.length;
             return (
               <Text key={`c-D{i}`} wrap="truncate">
+                {" "}
                 <Text backgroundColor={bg}>{"  "}</Text>
                 <Text color={userBlock.accent} backgroundColor={bg}>{mark}</Text>
                 <Text backgroundColor={bg}>{body}</Text>
-                <Text backgroundColor={bg}>{" ".repeat(Math.max(0, width - used))}</Text>
+                <Text backgroundColor={bg}>{" ".repeat(Math.max(0, width - 2 - used))}</Text>
+                {" "}
               </Text>
             );
           }
@@ -814,17 +823,19 @@ export function Chat({
           const used = 2 + 2 + cell.before.length + 1 + cell.after.length + placeholder.length;
           return (
             <Text key={`c-D{i}`} wrap="truncate">
+              {" "}
               <Text backgroundColor={bg}>{"  "}</Text>
               <Text color={userBlock.accent} backgroundColor={bg}>{mark}</Text>
               <Text backgroundColor={bg}>{cell.before}</Text>
               {canType ? <Text inverse>{cell.cell}</Text> : <Text dimColor backgroundColor={bg}>{cell.cell}</Text>}
               <Text backgroundColor={bg}>{cell.after}</Text>
               {placeholder ? <Text dimColor backgroundColor={bg}>{placeholder}</Text> : null}
-              <Text backgroundColor={bg}>{" ".repeat(Math.max(0, width - used))}</Text>
+              <Text backgroundColor={bg}>{" ".repeat(Math.max(0, width - 2 - used))}</Text>
+              {" "}
             </Text>
           );
         })}
-        <ComposeBlockRow background={userBlock.background} width={width} />
+        <ComposeBlockRow background={userBlock.promptBackground} width={width} />
       </Box>
 
       <Box height={1} overflow="hidden" paddingX={1}>

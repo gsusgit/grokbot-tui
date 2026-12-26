@@ -69,6 +69,15 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
   installKittyCtrlCFallback(process.stdin);
+  // tmux with extended-keys on ignores the Kitty keyboard push and only
+  // switches a pane to extended keys for xterm modifyOtherKeys. Without this,
+  // foot's Shift+Enter is rewritten by tmux to a plain CR.
+  const requestExtendedKeys = process.stdout.isTTY;
+  if (requestExtendedKeys) process.stdout.write("\x1b[>4;2m");
+  const restoreExtendedKeys = () => {
+    if (requestExtendedKeys) process.stdout.write("\x1b[>4;0m");
+  };
+  process.once("exit", restoreExtendedKeys);
   const { waitUntilExit } = render(
     <InkPictureProvider>
       <App config={config} token={token} mock={mock} />
@@ -81,6 +90,7 @@ async function main(argv: string[]): Promise<void> {
     },
   );
   await waitUntilExit();
+  restoreExtendedKeys();
   process.exit(process.exitCode ?? 0);
 }
 
