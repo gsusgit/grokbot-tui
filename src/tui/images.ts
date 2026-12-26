@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
@@ -151,4 +152,42 @@ export function localImagePath(image: ChatImage): string | undefined {
 
 export function pictureKey(turnId: string, index: number): string {
   return `${turnId}:${index}`;
+}
+
+/** One-line label for a local image when the terminal cannot draw Kitty graphics. */
+export function compactImageLabel(image: ChatImage): string {
+  const name = image.alt?.trim();
+  return name ? `[${name}]` : "[image]";
+}
+
+function tmuxClientTerminal(): string {
+  if (!process.env.TMUX) return "";
+  try {
+    return execFileSync("tmux", ["display-message", "-p", "#{client_termtype} #{client_termname}"], {
+      encoding: "utf8",
+      timeout: 400,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * True when the terminal is known to support the Kitty graphics protocol
+ * (Kitty, Ghostty, WezTerm). Inside tmux the outer terminal is hidden from
+ * TERM/TERM_PROGRAM, so the tmux client terminal is consulted too.
+ * Anything else (foot, plain xterm, unknown) gets the compact one-line label.
+ */
+export function supportsKittyGraphics(
+  env: NodeJS.ProcessEnv = process.env,
+  clientTerm: string = tmuxClientTerminal(),
+): boolean {
+  if (env.KITTY_WINDOW_ID || env.GHOSTTY_RESOURCES_DIR || env.WEZTERM_PANE || env.WEZTERM_EXECUTABLE) return true;
+  const blob = [env.TERM, env.TERM_PROGRAM, env.LC_TERMINAL, clientTerm]
+    .filter((v): v is string => Boolean(v))
+    .join(" ")
+    .toLowerCase();
+  if (/foot/.test(blob) && !/kitty|ghostty|wezterm/.test(blob)) return false;
+  return /kitty|ghostty|wezterm/.test(blob);
 }

@@ -10,6 +10,7 @@ import {
   FOOTER_HINT,
   handleComposeKey,
   insertAt,
+  composeDisplayLine,
   layoutCompose,
   splitLineAtCaret,
   visibleComposeWindow,
@@ -31,7 +32,7 @@ import {
   speakerColor,
   type TranscriptRow,
 } from "./layout.js";
-import { IMAGE_CELL_ROWS, imagePlaceholder } from "./images.js";
+import { IMAGE_CELL_ROWS, imagePlaceholder, supportsKittyGraphics } from "./images.js";
 import { loadUserBlockTheme } from "./theme.js";
 import { USER_BLOCK_PAD_X } from "./layout.js";
 import { Picture } from "./Picture.js";
@@ -324,9 +325,11 @@ export function Chat({
       (answeringLine ? ANSWERING_INDICATOR_ROWS : 0) -
       (menuOpen ? Math.min(mentionMatches.length, MAX_VISIBLE_MENTIONS) : 0),
   );
+  // Detected once: foot/tmux without Kitty graphics gets a one-line image label, not a blank reserved block.
+  const kittyGraphics = useMemo(() => supportsKittyGraphics(), []);
   const allRows = useMemo(
-    () => turnsToRows(turns, inner, labelCtx),
-    [turns, inner, labelCtx],
+    () => turnsToRows(turns, inner, labelCtx, { paintImages: kittyGraphics }),
+    [turns, inner, labelCtx, kittyGraphics],
   );
   const rowCount = allRows.length;
   const prevRowCountRef = useRef(rowCount);
@@ -804,29 +807,35 @@ export function Chat({
         marginX={1}
         paddingX={1}
         paddingY={0}
-        borderStyle="round"
+        borderStyle="single"
         borderColor={userBlock.promptBorder}
+        backgroundColor={userBlock.promptBackground}
         height={composeInner + 2}
         overflow="hidden"
         flexShrink={0}
       >
         {composeView.lines.map((line, i) => {
           const onCaret = i === composeView.line;
+          const bg = userBlock.promptBackground;
           if (!onCaret) {
+            const shown = composeDisplayLine(line);
             return (
-              <Text key={`c-${i}`} wrap="truncate">
-                {line}
+              <Text key={`c-${i}`} wrap="truncate" backgroundColor={bg}>
+                {shown}
+                {" ".repeat(Math.max(0, composeWidth - shown.length))}
               </Text>
             );
           }
           const cell = splitLineAtCaret(line, composeLaid.col);
           const placeholder = composePlaceholder ?? "";
+          const used = cell.before.length + cell.cell.length + cell.after.length + placeholder.length;
           return (
-            <Text key={`c-${i}`} wrap="truncate">
-              {cell.before}
-              {canType ? <Text inverse>{cell.cell}</Text> : <Text dimColor>{cell.cell}</Text>}
-              {cell.after}
-              {placeholder ? <Text dimColor>{placeholder}</Text> : null}
+            <Text key={`c-${i}`} wrap="truncate" backgroundColor={bg}>
+              <Text backgroundColor={bg}>{cell.before}</Text>
+              {canType ? <Text inverse>{cell.cell}</Text> : <Text dimColor backgroundColor={bg}>{cell.cell}</Text>}
+              <Text backgroundColor={bg}>{cell.after}</Text>
+              {placeholder ? <Text dimColor backgroundColor={bg}>{placeholder}</Text> : null}
+              {used < composeWidth ? <Text backgroundColor={bg}>{" ".repeat(composeWidth - used)}</Text> : null}
             </Text>
           );
         })}

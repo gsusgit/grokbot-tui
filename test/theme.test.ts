@@ -127,14 +127,14 @@ test("user rows are left-aligned and identifiable by role for the background blo
 test("prompt background differs from the user block and the page background", () => {
   const dark = userBlockFromColors(parseColorsToml(EVERFOREST + 'darker_background = "#181d20"\n'));
   assert.equal(dark.background, "#343f44");
-  assert.equal(dark.promptBackground, "#181d20");
+  assert.equal(dark.promptBackground, "#293036");
 
   const darkNoDarker = userBlockFromColors(parseColorsToml(EVERFOREST));
-  assert.equal(darkNoDarker.promptBackground, "#21272c");
+  assert.equal(darkNoDarker.promptBackground, "#293036");
 
   const light = userBlockFromColors(parseColorsToml(FLEXOKI_LIGHT));
   assert.equal(light.background, "#f2efe4");
-  assert.equal(light.promptBackground, "#e5e2d8");
+  assert.equal(light.promptBackground, "#faf7ec");
 
   assert.notEqual(FALLBACK_USER_BLOCK.promptBackground, FALLBACK_USER_BLOCK.background);
 });

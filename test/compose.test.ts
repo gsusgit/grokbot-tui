@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   clampCaret,
+  composeDisplayLine,
   composeInnerHeight,
   deleteBackward,
   deleteForward,
@@ -261,4 +262,22 @@ test("Home/End move to the current visual line edges", () => {
   assert.equal(homeSeq.type === "set" && homeSeq.draft.caret, 0);
   const endSeq = handleComposeKey({}, { text, caret: 3 }, 40, "\x1b[F");
   assert.equal(endSeq.type === "set" && endSeq.draft.caret, 11);
+});
+
+test("consecutive Shift+Enter keeps one visual row per blank draft line", () => {
+  const twice = layoutCompose("a\n\n", 3, 40);
+  assert.deepEqual(twice.lines, ["a", "", ""]);
+  assert.equal(twice.line, 2);
+  assert.equal(twice.col, 0);
+  assert.equal(composeInnerHeight(twice.lines.length), 3);
+
+  const blanks = layoutCompose("\n\n\n", 3, 40);
+  assert.deepEqual(blanks.lines, ["", "", "", ""]);
+  assert.equal(blanks.line, 3);
+  assert.equal(composeInnerHeight(blanks.lines.length), 4);
+
+  // Blank lines that do not hold the caret must still paint a cell, or Ink gives them height 0.
+  assert.equal(composeDisplayLine(""), " ");
+  assert.equal(composeDisplayLine("hola"), "hola");
+  assert.deepEqual(splitLineAtCaret("", 0), { before: "", cell: " ", after: "" });
 });

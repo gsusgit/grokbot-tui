@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { mockPhotoPath } from "../src/client/mock.ts";
-import { IMAGE_CELL_ROWS, imagesFromText, localImagePath } from "../src/tui/images.ts";
+import { IMAGE_CELL_ROWS, imagesFromText, localImagePath, supportsKittyGraphics } from "../src/tui/images.ts";
 import { isFullPictureRun, turnsToRows } from "../src/tui/layout.ts";
 
 test("alt-only attachments stay a one-line placeholder", () => {
@@ -150,4 +150,37 @@ test("file://, quotes, drag-escaped spaces, and captions", () => {
   const captioned = imagesFromText(`please review\n${photo}`);
   assert.equal(captioned.text, "please review");
   assert.equal(captioned.images[0]?.path, photo);
+});
+
+test("without Kitty graphics a local image is one compact label row", () => {
+  const photo = mockPhotoPath();
+  const rows = turnsToRows(
+    [{ id: "p", role: "user", speaker: "you", text: photo }],
+    80,
+    "Ada",
+    { paintImages: false },
+  );
+  assert.equal(rows.some((row) => row.kind === "picture"), false);
+  const labels = rows.filter((row) => row.kind === "image");
+  assert.equal(labels.length, 1);
+  assert.equal(labels[0]?.text, "[mock-photo.png]");
+
+  const painted = turnsToRows(
+    [{ id: "p", role: "user", speaker: "you", text: photo }],
+    80,
+    "Ada",
+    { paintImages: true },
+  );
+  assert.equal(painted.filter((row) => row.kind === "picture").length, IMAGE_CELL_ROWS);
+});
+
+test("Kitty graphics are detected for Kitty, Ghostty and WezTerm, including through tmux", () => {
+  assert.equal(supportsKittyGraphics({ TERM: "xterm-kitty" }, ""), true);
+  assert.equal(supportsKittyGraphics({ TERM: "xterm-ghostty" }, ""), true);
+  assert.equal(supportsKittyGraphics({ TERM_PROGRAM: "WezTerm" }, ""), true);
+  assert.equal(supportsKittyGraphics({ TMUX: "/tmp/tmux-1000/default,1,0", TERM: "tmux-256color", TERM_PROGRAM: "tmux" }, "ghostty 1.2.0 xterm-ghostty"), true);
+  assert.equal(supportsKittyGraphics({ KITTY_WINDOW_ID: "1", TERM: "tmux-256color" }, ""), true);
+  assert.equal(supportsKittyGraphics({ TERM: "foot" }, ""), false);
+  assert.equal(supportsKittyGraphics({ TMUX: "/tmp/tmux-1000/default,1,0", TERM: "tmux-256color", TERM_PROGRAM: "tmux" }, "foot(1.28.0) xterm-256color"), false);
+  assert.equal(supportsKittyGraphics({ TMUX: "/tmp/tmux-1000/default,1,0", TERM: "tmux-256color", TERM_PROGRAM: "tmux" }, ""), false);
 });

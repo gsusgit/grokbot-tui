@@ -180,6 +180,15 @@ export function visibleComposeWindow(
   return { lines: lines.slice(start, start + cap), line: caretLine - start };
 }
 
+/**
+ * Text to paint for a compose line that does not hold the caret.
+ * Ink measures an empty `<Text>` as height 0, so a blank draft line (consecutive
+ * Shift+Enter) would collapse and the caret would not move down visually.
+ */
+export function composeDisplayLine(line: string): string {
+  return line.length === 0 ? " " : line;
+}
+
 /** Split a wrapped compose line so the inverse cell sits on `col`. */
 export function splitLineAtCaret(
   line: string,

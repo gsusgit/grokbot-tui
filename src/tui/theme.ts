@@ -6,7 +6,7 @@ import { join } from "node:path";
 export type UserBlockTheme = {
   /** Ink backgroundColor: "#rrggbb" from the Omarchy theme, or an ANSI name as fallback. */
   background: string;
-  /** Prompt block background, distinct from the user-message background and the page background. */
+  /** Subtle prompt fill, a slight shift of the page background, distinct from the user-message background. */
   promptBackground: string;
   /** Soft border around the transparent prompt. Omarchy muted, or gray. */
   promptBorder: string;
@@ -91,15 +91,14 @@ export function userBlockFromColors(colors: Record<string, string>): UserBlockTh
     if (!chosen) chosen = mix(background, [255, 255, 255], 0.08);
   }
   const userBg = chosen;
-  const promptCandidates =
-    mode === "light"
-      ? [hexToRgb(colors.darker_background), hexToRgb(colors.lighter_background), hexToRgb(colors.dark_background)]
-      : [hexToRgb(colors.darker_background), hexToRgb(colors.dark_background)];
-  let prompt = promptCandidates.find(
-    (c) => differs(c, background) && differs(c, userBg),
-  ) ?? null;
-  if (!prompt) {
-    prompt = mode === "light" ? mix(background, [0, 0, 0], 0.12) : mix(background, [0, 0, 0], 0.22);
+  // Very subtle prompt fill: mostly the page background, nudged toward a nearby shade.
+  const promptShade =
+    [hexToRgb(colors.dark_background), mode === "dark" ? hexToRgb(colors.lighter_background) : null].find(
+      (c) => differs(c, background),
+    ) ?? null;
+  let prompt = promptShade ? mix(background, promptShade, 0.35) : mix(background, mode === "light" ? [0, 0, 0] : [255, 255, 255], 0.035);
+  if (!differs(prompt, userBg)) {
+    prompt = mix(background, mode === "light" ? [0, 0, 0] : [255, 255, 255], 0.035);
   }
   const muted = hexToRgb(colors.muted) ?? hexToRgb(colors.dark_foreground);
   const promptBorder = muted ? rgbToHex(muted) : "gray";

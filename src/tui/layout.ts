@@ -1,6 +1,6 @@
 import type { AgentMember, ChatImage, ChatTurn } from "../client/types.js";
 import { MIN_COMPOSE_INNER } from "./compose.js";
-import { IMAGE_CELL_ROWS, imagePlaceholder, imagesFromText, localImagePath, mergeImages, pictureKey } from "./images.js";
+import { IMAGE_CELL_ROWS, compactImageLabel, imagePlaceholder, imagesFromText, localImagePath, mergeImages, pictureKey } from "./images.js";
 import { hasStyling, renderMarkdown, type MdSpan } from "./markdown.js";
 
 export type TranscriptAlign = "start" | "end";
@@ -204,7 +204,9 @@ export function turnsToRows(
   turns: ChatTurn[],
   width: number,
   agentNameOrCtx: string | SpeakerContext,
+  options: { paintImages?: boolean } = {},
 ): TranscriptRow[] {
+  const paintImages = options.paintImages !== false;
   const paneWidth = Math.max(1, width);
   const bodyWidth = wrapWidth(paneWidth);
   const ctx = asSpeakerContext(agentNameOrCtx);
@@ -252,7 +254,15 @@ export function turnsToRows(
     }
     for (const [index, image] of images.entries()) {
       const file = localImagePath(image);
-      if (file) {
+      if (file && !paintImages) {
+        pending.push({
+          kind: "image",
+          text: compactImageLabel({ ...image, path: file }),
+          role: turn.role,
+          align,
+          image: { ...image, path: file },
+        });
+      } else if (file) {
         const id = pictureKey(turn.id, index);
         const label = imagePlaceholder(image);
         for (let slot = 0; slot < IMAGE_CELL_ROWS; slot++) {
