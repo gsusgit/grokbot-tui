@@ -3,13 +3,28 @@ import type { ChatTurn } from "../client/types.js";
 export type ChatCommand =
   | { type: "answer"; entryId: string; value: string; label: string }
   | { type: "react"; entryId: string; emoji: string }
+  | { type: "copy"; which: "assistant" | "user" }
+  | { type: "select" }
+  | { type: "stop" }
   | { type: "invalid"; message: string };
 
 /**
  * `/answer` and `/react` act on the cards and replies in this chat.
+ * `/copy [user]` copies a message to the clipboard; `/select` toggles mouse selection.
  * Anything else, including other slash text, is an ordinary message (null).
  */
 export function parseChatCommand(input: string, turns: ChatTurn[]): ChatCommand | null {
+  if (/^\/stop$/.test(input.trim())) return { type: "stop" };
+  const local = input.trim().match(/^\/(copy|select)(?:\s+(\S+))?$/);
+  if (local) {
+    const [, localName, localArg] = local;
+    if (localName === "select") {
+      return localArg ? { type: "invalid", message: "Usage: /select" } : { type: "select" };
+    }
+    if (!localArg || localArg === "assistant" || localArg === "bot") return { type: "copy", which: "assistant" };
+    if (localArg === "user" || localArg === "me") return { type: "copy", which: "user" };
+    return { type: "invalid", message: "Usage: /copy [user]" };
+  }
   const match = input.trim().match(/^\/(answer|react)(?:\s+(\S+))?$/);
   if (!match) return null;
   const [, name, arg] = match;

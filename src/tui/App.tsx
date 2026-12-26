@@ -1,4 +1,4 @@
-import { Box, Text, useWindowSize } from "ink";
+import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppConfig } from "../config.js";
 import { loadCursorAccount, readInstalledAppVersion } from "../client/cursorAccount.js";
@@ -15,6 +15,9 @@ import { errorMessage } from "../redact.js";
 import { Chat } from "./Chat.js";
 import { ErrorScreen } from "./ErrorScreen.js";
 import { Picker } from "./Picker.js";
+import { isCtrlKey } from "./keys.js";
+import { useExitConfirm } from "./useExitConfirm.js";
+import { EXIT_CONFIRM_HINT } from "./exitConfirm.js";
 
 type Screen =
   | { name: "boot" }
@@ -71,6 +74,15 @@ function openScreenForRoster(
 }
 
 function BootScreen({ note }: { note: string }) {
+  const { exit } = useApp();
+  const exitConfirm = useExitConfirm(exit);
+  useInput((input, key) => {
+    if (isCtrlKey(input, key, "c")) {
+      exitConfirm.arm();
+      return;
+    }
+    exitConfirm.disarm();
+  });
   const { columns, rows } = useWindowSize();
   const width = Math.max(40, columns || 80);
   const height = Math.max(12, rows || 24);
@@ -91,6 +103,13 @@ function BootScreen({ note }: { note: string }) {
       >
         <Text dimColor>{note}</Text>
       </Box>
+      {exitConfirm.armed ? (
+        <Box paddingX={1} height={1}>
+          <Text color="red" bold>
+            {EXIT_CONFIRM_HINT}
+          </Text>
+        </Box>
+      ) : null}
     </Box>
   );
 }

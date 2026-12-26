@@ -3,6 +3,7 @@ import { render } from "ink";
 import { InkPictureProvider } from "ink-picture";
 import { loadDotEnvFile, readConfig, readToken } from "./config.js";
 import { rewriteKittyCtrlCChunk } from "./tui/keys.js";
+import { installStdinRewriter } from "./tui/functionKeys.js";
 import { App } from "./tui/App.js";
 
 function printHelp(): void {
@@ -40,11 +41,8 @@ function takeFlag(args: string[], name: string): string | undefined {
 
 /** Ink's exitOnCtrlC only matches raw \\x03; rewrite Kitty CSI-u Ctrl+C into it. */
 function installKittyCtrlCFallback(stdin: NodeJS.ReadStream): void {
-  const orig = stdin.read.bind(stdin);
-  stdin.read = ((size?: number) => {
-    const chunk = orig(size);
-    return typeof chunk === "string" ? rewriteKittyCtrlCChunk(chunk) : chunk;
-  }) as typeof stdin.read;
+  // Also pulls F2 out of the stream (Ink's useInput cannot see function keys).
+  installStdinRewriter(stdin, rewriteKittyCtrlCChunk);
 }
 
 async function main(argv: string[]): Promise<void> {
@@ -84,7 +82,8 @@ async function main(argv: string[]): Promise<void> {
     </InkPictureProvider>,
     {
       alternateScreen: true,
-      exitOnCtrlC: true,
+      // Ctrl+C is handled by the screens: clear the prompt, or press twice to exit.
+      exitOnCtrlC: false,
       // Disambiguate only (Shift+Enter). Full CSI-u leaks into the compose box.
       kittyKeyboard: { mode: "enabled", flags: ["disambiguateEscapeCodes"] },
     },

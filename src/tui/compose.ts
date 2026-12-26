@@ -3,7 +3,7 @@ import { isCtrlKey } from "./keys.js";
 export const MIN_COMPOSE_INNER = 1;
 export const MAX_COMPOSE_INNER = 5;
 
-export const FOOTER_HINT = "Enter send · Shift+Enter newline · Esc lobby · ^C quit";
+export const FOOTER_HINT = "Enter send · Shift+Enter newline · F2 / Alt+S select · Alt+C copy · Esc lobby · ^C clear/quit";
 
 export function clampCaret(caret: number, length: number): number {
   if (!Number.isFinite(caret) || caret <= 0) return 0;

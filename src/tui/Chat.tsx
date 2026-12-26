@@ -62,6 +62,11 @@ import {
   wrapMentionIndex,
 } from "./mentions.js";
 import { isCtrlKey } from "./keys.js";
+import { onF2 } from "./functionKeys.js";
+import { latestMessageText, writeClipboardText } from "./clipboardCopy.js";
+import { EXIT_CONFIRM_HINT } from "./exitConfirm.js";
+import { useExitConfirm } from "./useExitConfirm.js";
+import { activeQuestionAtBottom, moveQuestionFocus } from "./questionNav.js";
 import { cursorCellStyle, useCursorBlink } from "./cursorBlink.js";
 import { insertPastedImagePath, readClipboardPaste } from "./clipboard.js";
 import { answeringMemberNames, memberListLabel } from "./roster.js";
@@ -114,6 +119,19 @@ function isClipboardPasteShortcut(input: string, key: { ctrl?: boolean; meta?: b
   if (/(?:\x1b)?\[118;3(?::\d+)?u$/.test(input)) return true;
   return false;
 }
+
+/** Alt+<letter>: ESC letter, or kitty/meta flag with the bare letter. */
+function isAltKey(input: string, key: { ctrl?: boolean; meta?: boolean }, letter: string): boolean {
+  const lower = letter.toLowerCase();
+  const upper = lower.toUpperCase();
+  if (input === "\x1b" + lower || input === "\x1b" + upper) return true;
+  if (key.meta && !key.ctrl && (input === lower || input === upper)) return true;
+  const code = lower.charCodeAt(0);
+  // CSI-u: ESC [ <code> ; 3 u (Alt = modifier bits 2, encoded +1 = 3).
+  return new RegExp(`(?:\\x1b)?\\[${code};3(?::\\d+)?u$`).test(input);
+}
+
+const NOTICE_MS = 2000;
 
 function printableChunk(input: string): string {
   let out = "";
@@ -224,6 +242,15 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
       );
       continue;
     }
+    if (row.kind === "card" && row.focused) {
+      push(
+        <Text key={`card-focus-${i}`} bold color={theme.accent} wrap="truncate">
+          {row.text}
+        </Text>,
+        row,
+      );
+      continue;
+    }
     const color = isUser
       ? "cyan"
       : row.kind === "speaker"
@@ -258,6 +285,7 @@ export function Chat({
   onSwitch,
 }: Props) {
   const { exit } = useApp();
+  const exitConfirm = useExitConfirm(exit);
   const { stdout } = useStdout();
   const { columns, rows } = useWindowSize();
   const [turns, setTurns] = useState<ChatTurn[]>([]);
@@ -270,8 +298,13 @@ export function Chat({
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionDismissed, setMentionDismissed] = useState(false);
   const [pollReady, setPollReady] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [questionFocus, setQuestionFocus] = useState<{ entryId: string; index: number } | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectModeRef = useRef(selectMode);
+  selectModeRef.current = selectMode;
   const abortRef = useRef<AbortController | null>(null);
-  const answeringRef = useRef(false);
   const localTurnSeqRef = useRef(0);
   const pollDelayAbortRef = useRef<AbortController | null>(null);
   const transcriptRevisionRef = useRef(0);
@@ -334,10 +367,28 @@ export function Chat({
       (menuOpen ? Math.min(mentionMatches.length, MAX_VISIBLE_MENTIONS) : 0),
   );
   // Detected once: foot/tmux without Kitty graphics gets a one-line image label, not a blank reserved block.
+  const activeQuestion = activeQuestionAtBottom(turns);
+  const questionNavActive =
+    activeQuestion != null && draft.text.length === 0 && !menuOpen && status.kind !== "loading";
+  const questionFocusIndex =
+    activeQuestion && questionFocus?.entryId === activeQuestion.entryId
+      ? Math.min(questionFocus.index, activeQuestion.optionCount - 1)
+      : 0;
+  const questionNavRef = useRef<{ entryId: string; optionCount: number; index: number } | null>(null);
+  questionNavRef.current =
+    questionNavActive && activeQuestion
+      ? { entryId: activeQuestion.entryId, optionCount: activeQuestion.optionCount, index: questionFocusIndex }
+      : null;
   const kittyGraphics = useMemo(() => supportsKittyGraphics(), []);
   const allRows = useMemo(
-    () => turnsToRows(turns, inner, labelCtx, { paintImages: kittyGraphics }),
-    [turns, inner, labelCtx, kittyGraphics],
+    () => turnsToRows(turns, inner, labelCtx, {
+      paintImages: kittyGraphics,
+      questionFocus:
+        draft.text.length === 0 && activeQuestion
+          ? { entryId: activeQuestion.entryId, index: questionFocusIndex }
+          : null,
+    }),
+    [turns, inner, labelCtx, kittyGraphics, draft.text, activeQuestion, questionFocusIndex],
   );
   const rowCount = allRows.length;
   const prevRowCountRef = useRef(rowCount);
@@ -454,12 +505,56 @@ export function Chat({
     };
   }, [load]);
 
+  // Select mode releases the mouse so the terminal's own click-drag selection works.
   useEffect(() => {
-    stdout.write(ENABLE_MOUSE);
+    stdout.write(selectMode ? DISABLE_MOUSE : ENABLE_MOUSE);
     return () => {
       stdout.write(DISABLE_MOUSE);
     };
-  }, [stdout]);
+  }, [stdout, selectMode]);
+
+  const showNotice = useCallback((text: string) => {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    setNotice(text);
+    noticeTimerRef.current = setTimeout(() => {
+      noticeTimerRef.current = null;
+      setNotice(null);
+    }, NOTICE_MS);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    },
+    [],
+  );
+
+  const toggleSelectMode = useCallback(() => {
+    const next = !selectModeRef.current;
+    selectModeRef.current = next;
+    setSelectMode(next);
+    showNotice(
+      next
+        ? "Select mode: drag with the mouse to select · F2 / Alt+S back to wheel scroll"
+        : "Mouse wheel scroll on",
+    );
+  }, [showNotice]);
+
+  useEffect(() => onF2(toggleSelectMode), [toggleSelectMode]);
+
+  const copyText = useCallback(
+    (text: string | undefined, label: string) => {
+      if (!text) {
+        showNotice(`Nothing to copy (${label})`);
+        return;
+      }
+      void writeClipboardText(text, { writeOsc52: (seq) => stdout.write(seq) }).then(
+        (writer) => showNotice(writer ? `Copied ${label} to clipboard` : "Copy failed: no clipboard tool"),
+        () => showNotice("Copy failed"),
+      );
+    },
+    [showNotice, stdout],
+  );
 
   useEffect(() => {
     setScrollOffset((offset) =>
@@ -597,6 +692,23 @@ export function Chat({
 
   const runCommand = useCallback(
     async (command: ChatCommand) => {
+      if (command.type === "copy") {
+        setDraft(EMPTY_DRAFT);
+        const text = latestMessageText(turnsRef.current, command.which);
+        copyText(text, command.which === "user" ? "latest message from you" : "latest reply");
+        return;
+      }
+      if (command.type === "select") {
+        setDraft(EMPTY_DRAFT);
+        toggleSelectMode();
+        return;
+      }
+      if (command.type === "stop") {
+        setDraft(EMPTY_DRAFT);
+        void client.interrupt(agentId).catch(() => undefined);
+        showNotice("Stop requested");
+        return;
+      }
       if (command.type === "invalid") {
         setStatus({ kind: "error", message: command.message });
         return;
@@ -618,7 +730,7 @@ export function Chat({
       }
       pollDelayAbortRef.current?.abort();
     },
-    [agentId, client],
+    [agentId, client, copyText, showNotice, toggleSelectMode],
   );
 
   const send = useCallback(
@@ -667,11 +779,21 @@ export function Chat({
 
   const page = Math.max(1, Math.floor(lineBudget / 2));
 
+  const exitConfirmRef = useRef(exitConfirm);
+  exitConfirmRef.current = exitConfirm;
+
   useInput((input, key) => {
     if (isCtrlKey(input, key, "c")) {
-      exit();
+      if (draftRef.current.text.length > 0) {
+        // First Ctrl+C with text clears the prompt instead of quitting.
+        setDraft(EMPTY_DRAFT);
+        exitConfirmRef.current.disarm();
+        return;
+      }
+      exitConfirmRef.current.arm();
       return;
     }
+    exitConfirmRef.current.disarm();
     const current = statusRef.current;
     const { events } = consumeMouseInput(input);
     if (events.length > 0) {
@@ -705,13 +827,35 @@ export function Chat({
     }
     if (key.tab) return;
     if (key.escape) {
-      if (answeringRef.current) {
-        // Stop the bot's current run but stay in the chat; the draft is kept.
-        void client.interrupt(agentId).catch(() => undefined);
-        return;
-      }
+      // Esc always goes back to the lobby, even while the bot is working or needs you.
+      // Stop a run explicitly with /stop.
       onSwitch();
       return;
+    }
+    if (isAltKey(input, key, "s")) {
+      toggleSelectMode();
+      return;
+    }
+    if (isAltKey(input, key, "c")) {
+      const draftText = draftRef.current.text;
+      if (draftText.length > 0) copyText(draftText, "prompt");
+      else copyText(latestMessageText(turnsRef.current, "assistant"), "latest reply");
+      return;
+    }
+    {
+      const nav = questionNavRef.current;
+      if (nav && draftRef.current.text.length === 0) {
+        if ((key.upArrow || key.downArrow) && !key.ctrl && !key.meta) {
+          const index = moveQuestionFocus(nav.index, nav.optionCount, key.upArrow ? -1 : 1);
+          setQuestionFocus({ entryId: nav.entryId, index });
+          return;
+        }
+        if (key.return && !key.shift && !key.meta) {
+          const command = parseChatCommand(`/answer ${nav.index + 1}`, turnsRef.current);
+          if (command) void runCommand(command);
+          return;
+        }
+      }
     }
     if (isCtrlKey(input, key, "b")) {
       if (current.kind === "sending") abortRef.current?.abort();
@@ -798,7 +942,6 @@ export function Chat({
   );
   const canType = status.kind !== "sending" && status.kind !== "loading";
   const busy = status.kind === "sending";
-  answeringRef.current = presence.kind !== "idle";
   const composePlaceholder = draft.text.length === 0 ? (busy ? "Waiting…" : "Type a message…") : null;
   const cursorOn = useCursorBlink(canType, draft.text, draft.caret);
   const cursorStyle = cursorCellStyle(canType, cursorOn);
@@ -986,7 +1129,20 @@ export function Chat({
       </Box>
 
       <Box height={1} marginTop={1} overflow="hidden" paddingX={1}>
-        <Text dimColor>{FOOTER_HINT}</Text>
+        {exitConfirm.armed ? (
+          <Text color="red" bold>
+            {EXIT_CONFIRM_HINT}
+          </Text>
+        ) : notice ? (
+          <Text color={userBlock.accent}>{notice}</Text>
+        ) : selectMode ? (
+          <Text dimColor>
+            <Text color="yellow">select mode</Text>
+            {" · drag to select · F2 / Alt+S back · " + FOOTER_HINT}
+          </Text>
+        ) : (
+          <Text dimColor>{FOOTER_HINT}</Text>
+        )}
       </Box>
     </Box>
   );

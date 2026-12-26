@@ -1,6 +1,8 @@
 import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import type { HostErrorKind } from "../client/types.js";
 import { isCtrlKey } from "./keys.js";
+import { EXIT_CONFIRM_HINT } from "./exitConfirm.js";
+import { useExitConfirm } from "./useExitConfirm.js";
 
 export function errorTitle(kind: HostErrorKind): string {
   switch (kind) {
@@ -36,15 +38,17 @@ type Props = {
 
 export function ErrorScreen({ kind, message, onRetry }: Props) {
   const { exit } = useApp();
+  const exitConfirm = useExitConfirm(exit);
   const { columns, rows } = useWindowSize();
   const width = Math.max(40, columns || 80);
   const height = Math.max(12, rows || 24);
 
   useInput((input, key) => {
     if (isCtrlKey(input, key, "c")) {
-      exit();
+      exitConfirm.arm();
       return;
     }
+    exitConfirm.disarm();
     if (input === "q" || key.escape) {
       exit();
       return;
@@ -75,7 +79,7 @@ export function ErrorScreen({ kind, message, onRetry }: Props) {
         </Box>
       </Box>
       <Box borderStyle="round" borderColor="gray" paddingX={1} height={3} overflow="hidden">
-        <Text dimColor>r retry  ·  q quit</Text>
+        <Text dimColor>{exitConfirm.armed ? EXIT_CONFIRM_HINT : "r retry  ·  q quit"}</Text>
       </Box>
     </Box>
   );

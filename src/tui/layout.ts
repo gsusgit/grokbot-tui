@@ -1,3 +1,4 @@
+import { decorateQuestionLines } from "./questionNav.js";
 import type { AgentMember, ChatImage, ChatTurn } from "../client/types.js";
 import { MIN_COMPOSE_INNER } from "./compose.js";
 import { IMAGE_CELL_ROWS, compactImageLabel, imagePlaceholder, imagesFromText, localImagePath, mergeImages, pictureKey } from "./images.js";
@@ -15,6 +16,8 @@ export type TranscriptRow = {
   pictureSlot?: number;
   /** Styled pieces of `text` when the row contains Markdown. Absent for plain rows. */
   spans?: MdSpan[];
+  /** Focused option of the active question card (keyboard selection). */
+  focused?: boolean;
 };
 
 /** Every turn starts at the left edge; user turns are told apart by their background block. */
@@ -204,7 +207,7 @@ export function turnsToRows(
   turns: ChatTurn[],
   width: number,
   agentNameOrCtx: string | SpeakerContext,
-  options: { paintImages?: boolean } = {},
+  options: { paintImages?: boolean; questionFocus?: { entryId: string; index: number } | null } = {},
 ): TranscriptRow[] {
   const paintImages = options.paintImages !== false;
   const paneWidth = Math.max(1, width);
@@ -238,8 +241,16 @@ export function turnsToRows(
     }
     if (bodyText.trim().length > 0) {
       // Cards stay verbatim: a path or command inside a card must stay visible as written.
-      const lines: Array<{ text: string; spans?: MdSpan[] }> = turn.card
-        ? wrapCard(bodyText, turnWidth).map((text) => ({ text }))
+      const focus = options.questionFocus;
+      const decorateCard =
+        focus != null &&
+        turn.entryId === focus.entryId &&
+        turn.card?.kind === "question" &&
+        turn.card.state === "open";
+      const cardLines = turn.card ? wrapCard(bodyText, turnWidth) : [];
+      const decorated = decorateCard ? decorateQuestionLines(cardLines, focus.index) : null;
+      const lines: Array<{ text: string; spans?: MdSpan[]; focused?: boolean }> = turn.card
+        ? decorated ?? cardLines.map((text) => ({ text }))
         : renderMarkdown(bodyText, turnWidth);
       const styled = !turn.card && hasStyling(lines as ReturnType<typeof renderMarkdown>);
       for (const line of lines) {
@@ -249,6 +260,7 @@ export function turnsToRows(
           role: turn.role,
           align,
           ...(styled && line.spans ? { spans: line.spans } : {}),
+          ...(line.focused ? { focused: true } : {}),
         });
       }
     }

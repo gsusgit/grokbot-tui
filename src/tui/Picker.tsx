@@ -2,6 +2,8 @@ import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import { useState } from "react";
 import type { Agent } from "../client/types.js";
 import { isCtrlKey } from "./keys.js";
+import { EXIT_CONFIRM_HINT } from "./exitConfirm.js";
+import { useExitConfirm } from "./useExitConfirm.js";
 import { agentLabel, innerWidth } from "./layout.js";
 import { agentBadge, pickerItems, pickerRows, visiblePickerRows } from "./roster.js";
 
@@ -21,6 +23,7 @@ function termSize(columns: number, rows: number): { width: number; height: numbe
 
 export function Picker({ agents, refreshing = false, onSelect, onRefresh }: Props) {
   const { exit } = useApp();
+  const exitConfirm = useExitConfirm(exit);
   const { columns, rows } = useWindowSize();
   const [index, setIndex] = useState(0);
   const { width, height } = termSize(columns, rows);
@@ -32,9 +35,10 @@ export function Picker({ agents, refreshing = false, onSelect, onRefresh }: Prop
 
   useInput((input, key) => {
     if (isCtrlKey(input, key, "c")) {
-      exit();
+      exitConfirm.arm();
       return;
     }
+    exitConfirm.disarm();
     if (input === "q" || key.escape) {
       exit();
       return;
@@ -108,7 +112,9 @@ export function Picker({ agents, refreshing = false, onSelect, onRefresh }: Prop
         <Text dimColor>
           {refreshing
             ? "Refreshing roster…"
-            : "↑↓ / j k move  ·  Enter open  ·  r refresh  ·  q quit"}
+            : exitConfirm.armed
+              ? EXIT_CONFIRM_HINT
+              : "↑↓ / j k move  ·  Enter open  ·  r refresh  ·  q quit"}
         </Text>
       </Box>
     </Box>
