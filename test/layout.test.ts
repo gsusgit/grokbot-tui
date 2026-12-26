@@ -6,6 +6,9 @@ import {
   agentLabel,
   alignBlockEnd,
   chromeRows,
+  HEADER_ROWS,
+  COMPOSE_PAD_Y,
+  ANSWERING_INDICATOR_ROWS,
   gapAfterTurn,
   MESSAGE_WRAP_RATIO,
   speakerLabel,
@@ -115,12 +118,13 @@ test("transcript inner height leaves room for chrome and a bottom padding row", 
   assert.ok(transcriptInnerHeight(24) < 24);
   assert.ok(transcriptInnerHeight(24, 5) < transcriptInnerHeight(24, 1));
   const outer = 24 - chromeRows();
-  assert.equal(transcriptInnerHeight(24), Math.max(1, outer - 2 - TRANSCRIPT_PAD_BOTTOM));
+  // Borderless transcript: only the bottom pad is reserved.
+  assert.equal(transcriptInnerHeight(24), Math.max(1, outer - TRANSCRIPT_PAD_BOTTOM));
   assert.equal(transcriptPadBottom(false), TRANSCRIPT_PAD_BOTTOM);
-  assert.equal(transcriptPadBottom(true), 0);
+  assert.equal(transcriptPadBottom(true), TRANSCRIPT_PAD_BOTTOM);
   assert.equal(
     transcriptInnerHeight(24, 1, transcriptPadBottom(true)),
-    transcriptInnerHeight(24, 1, transcriptPadBottom(false)) + TRANSCRIPT_PAD_BOTTOM,
+    transcriptInnerHeight(24, 1, transcriptPadBottom(false)),
   );
 });
 
@@ -445,7 +449,7 @@ test("transcript pane pins content to the bottom of the frame", () => {
 
 test("idle transcript has a single bottom pad, not a trailing empty row", () => {
   assert.equal(transcriptPadBottom(false), 1);
-  assert.equal(transcriptPadBottom(true), 0);
+  assert.equal(transcriptPadBottom(true), 1);
   const idle = turnsToRows(
     [
       { id: "1", role: "user", speaker: "you", text: "hi" },
@@ -562,4 +566,17 @@ test("user turns are wrapped in background pad rows and wrap inside the horizont
 
   const narrow = turnsToRows([{ id: "4", role: "user", speaker: "you", text: long }], 12, "Dev");
   assert.ok(narrow.filter((row) => row.kind === "body").every((row) => row.text.length <= 12 - USER_BLOCK_PAD_X * 2));
+});
+
+test("chromeRows counts the 2-row header, the padded prompt block, and the footer", () => {
+  assert.equal(HEADER_ROWS, 2);
+  assert.equal(COMPOSE_PAD_Y, 1);
+  assert.equal(chromeRows(1), 2 + (1 + 2) + 1);
+  assert.equal(chromeRows(4), 2 + (4 + 2) + 1);
+  assert.equal(ANSWERING_INDICATOR_ROWS, 3);
+  // header + transcript + prompt + footer fill the terminal exactly
+  const rows = 24;
+  const transcriptBox = rows - chromeRows(1);
+  assert.equal(transcriptInnerHeight(rows, 1) + TRANSCRIPT_PAD_BOTTOM + chromeRows(1), rows);
+  assert.equal(transcriptBox, transcriptInnerHeight(rows, 1) + TRANSCRIPT_PAD_BOTTOM);
 });

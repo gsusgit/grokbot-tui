@@ -420,15 +420,21 @@ export const TRANSCRIPT_PAD_BOTTOM = 1;
 /** Pin transcript children to the bottom of the fixed-height pane. */
 export const TRANSCRIPT_JUSTIFY = "flex-end" as const;
 
-/** No pad under a visible answering line so it sits on the transcript border. */
-export function transcriptPadBottom(answering: boolean): number {
-  return answering ? 0 : TRANSCRIPT_PAD_BOTTOM;
+/** Bottom pad inside the transcript, kept while answering so the indicator breathes. */
+export function transcriptPadBottom(_answering: boolean): number {
+  return TRANSCRIPT_PAD_BOTTOM;
 }
+
+/** Rows the answering indicator takes: one blank above, the line, one blank below. */
+export const ANSWERING_INDICATOR_ROWS = 3;
+
+export const HEADER_ROWS = 2;
+export const COMPOSE_PAD_Y = 1;
 
 export function chromeRows(composeInner = MIN_COMPOSE_INNER): number {
   const inner = Math.max(MIN_COMPOSE_INNER, composeInner);
-  // header box (3) + compose box (border 2 + inner lines) + footer (1)
-  return 3 + (2 + inner) + 1;
+  // header (name line + thin rule = 2) + prompt block (inner lines + 1 pad row above and below) + footer (1)
+  return HEADER_ROWS + (inner + 2 * COMPOSE_PAD_Y) + 1;
 }
 
 export function transcriptInnerHeight(
@@ -436,10 +442,11 @@ export function transcriptInnerHeight(
   composeInner = MIN_COMPOSE_INNER,
   padBottom = TRANSCRIPT_PAD_BOTTOM,
 ): number {
-  const outer = Math.max(4, terminalRows - chromeRows(composeInner));
-  return Math.max(1, outer - 2 - Math.max(0, padBottom));
+  // The transcript has no border any more, so only the bottom pad is reserved.
+  const outer = Math.max(2, terminalRows - chromeRows(composeInner));
+  return Math.max(1, outer - Math.max(0, padBottom));
 }
 
-export function innerWidth(terminalColumns: number, paddingX = 1): number {
-  return Math.max(8, terminalColumns - 2 - paddingX * 2);
+export function innerWidth(terminalColumns: number, paddingX = 1, borderColumns = 2): number {
+  return Math.max(8, terminalColumns - borderColumns - paddingX * 2);
 }

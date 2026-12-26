@@ -203,6 +203,19 @@ export class MockHostClient implements HostClient {
     this.#transcripts.set(agent.id, existing);
   }
 
+  #scheduleDirectReply(agent: Agent, prompt: string): void {
+    agent.isRunning = true;
+    void (async () => {
+      try {
+        await delay(this.#replyDelayMs);
+      } catch {
+        return;
+      }
+      this.#pushAssistant(agent, { id: agent.id, name: agent.name }, this.#replyFor(prompt, agent));
+      agent.isRunning = false;
+    })();
+  }
+
   #scheduleGroupReplies(agent: Agent, prompt: string): void {
     const members = groupMembers(agent);
     for (const member of members) {
@@ -244,8 +257,13 @@ export class MockHostClient implements HostClient {
     agent.isRunning = true;
 
     if (input.wait === false) {
-      agent.isRunning = false;
-      if (agent.isGroup) this.#scheduleGroupReplies(agent, input.prompt);
+      if (agent.isGroup) {
+        agent.isRunning = false;
+        this.#scheduleGroupReplies(agent, input.prompt);
+      } else {
+        // Fire-and-forget like the real host: the reply lands later and polling picks it up.
+        this.#scheduleDirectReply(agent, input.prompt);
+      }
       return { accepted: true, status: "idle", elapsedMs: Date.now() - startedAt };
     }
 

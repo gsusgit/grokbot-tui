@@ -3,7 +3,7 @@ import { isCtrlKey } from "./keys.js";
 export const MIN_COMPOSE_INNER = 1;
 export const MAX_COMPOSE_INNER = 5;
 
-export const FOOTER_HINT = "Enter send  ·  Esc lobby  ·  Ctrl+c quit";
+export const FOOTER_HINT = "Enter send · Shift+Enter newline · Esc lobby · ^C quit";
 
 export function clampCaret(caret: number, length: number): number {
   if (!Number.isFinite(caret) || caret <= 0) return 0;
@@ -190,11 +190,56 @@ export function splitLineAtCaret(
   return { before: line.slice(0, i), cell: line.slice(i, i + 1), after: line.slice(i + 1) };
 }
 
+function isWordChar(ch: string | undefined): boolean {
+  return ch != null && !/\s/.test(ch);
+}
+
+/** Start of the word before `caret` (skips whitespace, then the word). */
+export function wordLeftCaret(text: string, caret: number): number {
+  let i = clampCaret(caret, text.length);
+  while (i > 0 && !isWordChar(text[i - 1])) i--;
+  while (i > 0 && isWordChar(text[i - 1])) i--;
+  return i;
+}
+
+/** End of the word after `caret` (skips the word, then trailing whitespace). */
+export function wordRightCaret(text: string, caret: number): number {
+  let i = clampCaret(caret, text.length);
+  while (i < text.length && isWordChar(text[i])) i++;
+  while (i < text.length && !isWordChar(text[i])) i++;
+  return i;
+}
+
+export function deleteWordBackward(text: string, caret: number): { text: string; caret: number } {
+  const c = clampCaret(caret, text.length);
+  const start = wordLeftCaret(text, c);
+  return { text: text.slice(0, start) + text.slice(c), caret: start };
+}
+
+export function deleteWordForward(text: string, caret: number): { text: string; caret: number } {
+  const c = clampCaret(caret, text.length);
+  let end = c;
+  while (end < text.length && !isWordChar(text[end])) end++;
+  while (end < text.length && isWordChar(text[end])) end++;
+  return { text: text.slice(0, c) + text.slice(end), caret: c };
+}
+
+/** Shift+Enter reported as CSI-u, modifyOtherKeys, or Esc+CR (Alt/Meta+Enter). */
+export function isShiftEnterSequence(input: string): boolean {
+  if (!input) return false;
+  if (input === "\x1b\r" || input === "\x1b\n") return true;
+  if (/^(?:\x1b)?\[13;2(?::\d+)?(?:;[\d:]+)?u$/.test(input)) return true;
+  if (/^(?:\x1b)?\[27;2;13~$/.test(input)) return true;
+  return false;
+}
+
 /** Subset of Ink `Key` used by compose editing.
  * Kitty keyboard protocol (Ghostty on Mac): `super` is Command, `meta` is Option/Alt.
  */
 export type ComposeKey = {
   return?: boolean;
+  home?: boolean;
+  end?: boolean;
   shift?: boolean;
   meta?: boolean;
   super?: boolean;
@@ -253,6 +298,23 @@ export function handleComposeKey(
     if (next == null) return { type: "scrollTranscript", dir: "down" };
     return { type: "set", draft: { text: draft.text, caret: next } };
   }
+  const wordMod = (key.ctrl === true || key.meta === true) && !isCommand(key);
+  if (key.leftArrow && wordMod) {
+    return { type: "set", draft: { text: draft.text, caret: wordLeftCaret(draft.text, draft.caret) } };
+  }
+  if (key.rightArrow && wordMod) {
+    return { type: "set", draft: { text: draft.text, caret: wordRightCaret(draft.text, draft.caret) } };
+  }
+  if (key.meta && !key.ctrl && (input === "b" || input === "f")) {
+    const caret = input === "b" ? wordLeftCaret(draft.text, draft.caret) : wordRightCaret(draft.text, draft.caret);
+    return { type: "set", draft: { text: draft.text, caret } };
+  }
+  if (key.home || input === "\x1b[H" || input === "\x1b[1~" || input === "\x1b[7~") {
+    return { type: "set", draft: { text: draft.text, caret: lineStartCaret(laid) } };
+  }
+  if (key.end || input === "\x1b[F" || input === "\x1b[4~" || input === "\x1b[8~") {
+    return { type: "set", draft: { text: draft.text, caret: lineEndCaret(laid, draft.text.length) } };
+  }
   if (key.leftArrow && !key.ctrl && !isCommand(key)) {
     return { type: "set", draft: { text: draft.text, caret: moveCaret(draft.caret, draft.text.length, -1) } };
   }
@@ -261,8 +323,17 @@ export function handleComposeKey(
   }
   const ctrlJ = isCtrlKey(input, key, "j") || (Boolean(key.ctrl) && input === "\n");
   const lineFeedWithoutReturn = input === "\n" && !key.return;
-  if ((key.return && key.shift) || lineFeedWithoutReturn || ctrlJ) {
+  if ((key.return && (key.shift || key.meta)) || lineFeedWithoutReturn || ctrlJ || isShiftEnterSequence(input)) {
     return { type: "set", draft: insertAt(draft.text, draft.caret, "\n") };
+  }
+  if (key.backspace && (key.ctrl || key.meta || input === "\b" || input === "\x1b\x7f")) {
+    return { type: "set", draft: deleteWordBackward(draft.text, draft.caret) };
+  }
+  if (key.delete && key.ctrl && !isCommand(key)) {
+    return { type: "set", draft: deleteWordForward(draft.text, draft.caret) };
+  }
+  if (isCtrlKey(input, key, "w") || input === "\x17") {
+    return { type: "set", draft: deleteWordBackward(draft.text, draft.caret) };
   }
   if (key.ctrl && !key.shift && !key.leftArrow && !key.rightArrow && !key.upArrow && !key.downArrow) {
     return { type: "unhandled" };

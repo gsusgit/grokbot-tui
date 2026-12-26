@@ -19,6 +19,9 @@ import {
   adjustScrollOffset,
   applyScrollDelta,
   chromeRows,
+  HEADER_ROWS,
+  COMPOSE_PAD_Y,
+  ANSWERING_INDICATOR_ROWS,
   innerWidth,
   isFullPictureRun,
   TRANSCRIPT_JUSTIFY,
@@ -142,6 +145,27 @@ function withUserBlock(row: TranscriptRow, node: ReactNode, key: string, theme: 
   );
 }
 
+
+/** True when visible compose row i is the first logical line of the draft. */
+function composeLineIsFirst(
+  view: { line: number },
+  laid: { line: number },
+  i: number,
+): boolean {
+  return laid.line - view.line + i === 0;
+}
+
+
+/** Empty padded row of the prompt block, fully painted with the theme background. */
+function ComposeBlockRow({ background, accent, width }: { background: string; accent: string; width: number }) {
+  return (
+    <Text wrap="truncate">
+      <Text color={accent} backgroundColor={background}>┃</Text>
+      <Text backgroundColor={background}>{" ".repeat(Math.max(0, width - 1))}</Text>
+    </Text>
+  );
+}
+
 function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserBlock): ReactNode[] {
   const out: React.ReactNode[] = [];
   const owner: TranscriptRow[] = [];
@@ -252,6 +276,8 @@ export function Chat({
   const [mentionDismissed, setMentionDismissed] = useState(false);
   const [pollReady, setPollReady] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const answeringRef = useRef(false);
+  const localTurnSeqRef = useRef(0);
   const pollDelayAbortRef = useRef<AbortController | null>(null);
   const transcriptRevisionRef = useRef(0);
   const draftRef = useRef(draft);
@@ -290,19 +316,22 @@ export function Chat({
   const mentionShown = menuOpen ? visibleMentions(mentionMatches, mentionIndex) : [];
 
   const { width, height } = termSize(columns, rows);
-  const inner = innerWidth(width);
+  // No transcript border any more: only the horizontal padding is reserved.
+  const inner = innerWidth(width, 1, 0);
   // Re-read (cached by mtime) each render so a theme switch applies without restarting.
   const userBlock = loadUserBlockTheme();
-  const composeLaid = layoutCompose(draft.text, draft.caret, inner);
+  // Prompt block: accent bar (1) + padding (2) + "❯ " (2).
+  const composeWidth = Math.max(4, width - 5);
+  const composeLaid = layoutCompose(draft.text, draft.caret, composeWidth);
   const composeInner = composeInnerHeight(composeLaid.lines.length);
   const composeView = visibleComposeWindow(composeLaid.lines, composeLaid.line, composeInner);
-  const transcriptH = Math.max(3, height - chromeRows(composeInner));
+  const transcriptH = Math.max(1, height - chromeRows(composeInner));
   const padBottom = transcriptPadBottom(answeringLine != null);
   const lineBudget = Math.max(
     1,
     transcriptInnerHeight(height, composeInner, padBottom) -
       (status.kind === "error" ? 1 : 0) -
-      (answeringLine ? 1 : 0) -
+      (answeringLine ? ANSWERING_INDICATOR_ROWS : 0) -
       (menuOpen ? Math.min(mentionMatches.length, MAX_VISIBLE_MENTIONS) : 0),
   );
   const allRows = useMemo(
@@ -541,7 +570,7 @@ export function Chat({
   const send = useCallback(
     async (text: string) => {
       const prompt = text.trim();
-      if (!prompt || statusRef.current.kind === "sending") return;
+      if (!prompt || statusRef.current.kind === "loading") return;
 
       const command = parseChatCommand(prompt, turnsRef.current);
       if (command) {
@@ -551,7 +580,7 @@ export function Chat({
 
       transcriptRevisionRef.current += 1;
       const optimistic: ChatTurn = {
-        id: `local-${Date.now()}`,
+        id: `local-${Date.now()}-${++localTurnSeqRef.current}`,
         role: "user",
         speaker: "you",
         text: prompt,
@@ -561,56 +590,22 @@ export function Chat({
       turnsRef.current = [...turnsRef.current, optimistic];
       setDraft(EMPTY_DRAFT);
       setScrollOffset(0);
-      setStatus({ kind: "sending" });
+      setStatus({ kind: "idle" });
       syncAnsweringLine(agentRef.current, liveRoster, turnsRef.current);
       pollDelayAbortRef.current?.abort();
 
-      const controller = new AbortController();
-      abortRef.current = controller;
       try {
-        const result = await client.sendPrompt({
+        // Fire-and-forget in 1:1 and rooms alike: the prompt stays editable and
+        // further messages can be sent while the bot answers. Polling merges the reply.
+        await client.sendPrompt({
           agentId,
           prompt,
-          wait: !isGroup,
+          wait: false,
           timeoutMs,
-          signal: controller.signal,
         });
-        if (result.status === "cancelled") {
-          setStatus({ kind: "idle" });
-          return;
-        }
-        // Rooms: keep the optimistic turn until idle poll sees the host commit.
-        // A premature replace with a stale tail flickers the user's message away.
-        if (!isGroup) {
-          const history = await client.getTranscript(agentId, undefined, { hydrate: false });
-          if (history.length > 0) {
-            setTurns(history);
-          } else if (result.reply) {
-            setTurns([
-              optimistic,
-              {
-                id: `reply-${Date.now()}`,
-                role: "assistant",
-                speaker: agent.name,
-                text: result.reply,
-                timestampMs: Date.now(),
-              },
-            ]);
-          }
-          setScrollOffset(0);
-          if (result.status === "timeout") {
-            setStatus({ kind: "error", message: "Timed out waiting for a reply. Esc cancels; try again." });
-          } else {
-            setStatus({ kind: "idle" });
-          }
-        } else {
-          setStatus({ kind: "idle" });
-        }
       } catch (err) {
         const message = err instanceof HostClientError ? err.message : errorMessage(err);
         setStatus({ kind: "error", message });
-      } finally {
-        abortRef.current = null;
       }
     },
     [agent.name, agentId, client, isGroup, liveRoster, runCommand, syncAnsweringLine, timeoutMs],
@@ -656,9 +651,9 @@ export function Chat({
     }
     if (key.tab) return;
     if (key.escape) {
-      if (current.kind === "sending") {
-        // Abort cancels the fetch and triggers interruptAgentRun immediately.
-        abortRef.current?.abort();
+      if (answeringRef.current) {
+        // Stop the bot's current run but stay in the chat; the draft is kept.
+        void client.interrupt(agentId).catch(() => undefined);
         return;
       }
       onSwitch();
@@ -677,12 +672,13 @@ export function Chat({
       setScrollOffset((offset) => applyScrollDelta(offset, -page, rowCount, lineBudget));
       return;
     }
-    if (key.home) {
-      setScrollOffset((offset) => applyScrollDelta(offset, Number.MAX_SAFE_INTEGER, rowCount, lineBudget));
-      return;
-    }
-    if (key.end) {
-      setScrollOffset(0);
+    // Home/End edit the prompt when there is a draft; on an empty draft they scroll history.
+    if ((key.home || key.end) && draftRef.current.text.length === 0) {
+      if (key.home) {
+        setScrollOffset((offset) => applyScrollDelta(offset, Number.MAX_SAFE_INTEGER, rowCount, lineBudget));
+      } else {
+        setScrollOffset(0);
+      }
       return;
     }
     const cmd = handleComposeKey(key, draftRef.current, inner, input);
@@ -692,13 +688,13 @@ export function Chat({
       return;
     }
     if (cmd.type === "set") {
-      const busyEdit = current.kind === "sending" || current.kind === "loading";
+      const busyEdit = current.kind === "loading";
       if (busyEdit && cmd.draft.text !== draftRef.current.text) return;
       setDraft(cmd.draft);
       return;
     }
     if (cmd.type === "send") {
-      if (current.kind === "sending" || current.kind === "loading") return;
+      if (current.kind === "loading") return;
       void send(draftRef.current.text);
       return;
     }
@@ -710,7 +706,7 @@ export function Chat({
       setDraft((value) => ({ text: value.text, caret: value.text.length }));
       return;
     }
-    if (current.kind === "sending" || current.kind === "loading") {
+    if (current.kind === "loading") {
       return;
     }
     if (key.ctrl || key.meta || key.super) return;
@@ -724,37 +720,40 @@ export function Chat({
   );
   const canType = status.kind !== "sending" && status.kind !== "loading";
   const busy = status.kind === "sending";
-  const composePlaceholder = draft.text.length === 0 ? (busy ? "waiting…" : "message") : null;
+  answeringRef.current = answeringLine != null;
+  const composePlaceholder = draft.text.length === 0 ? "Escribe un mensaje…" : null;
+  const headerActive = status.kind !== "idle" || answeringLine != null;
 
   return (
     <Box flexDirection="column" width={width} height={height} overflow="hidden">
-      <Box
-        borderStyle="round"
-        borderColor="cyan"
-        paddingX={1}
-        height={3}
-        overflow="hidden"
-        justifyContent="space-between"
-      >
-        <Text wrap="truncate">
-          <Text bold color="cyan">
-            {displayName}
-          </Text>
-          {headerMembers ? (
-            <Text dimColor>
-              {"  "}
-              {headerMembers}
+      <Box flexDirection="column" height={HEADER_ROWS} paddingX={1} overflow="hidden" flexShrink={0}>
+        <Box justifyContent="space-between" height={1} overflow="hidden">
+          <Text wrap="truncate">
+            <Text bold color={userBlock.accent}>
+              {displayName}
             </Text>
-          ) : null}
+            {headerMembers ? (
+              <Text dimColor>
+                {"  "}
+                {headerMembers}
+              </Text>
+            ) : null}
+          </Text>
+          <Text>
+            <Text color={headerActive ? userBlock.accent : undefined} dimColor={!headerActive}>
+              ●
+            </Text>
+            <Text dimColor> {headerStatus(status, isGroup, answeringLine != null)}</Text>
+          </Text>
+        </Box>
+        <Text dimColor wrap="truncate">
+          {"─".repeat(Math.max(1, width - 2))}
         </Text>
-        <Text dimColor>{headerStatus(status, isGroup, answeringLine != null)}</Text>
       </Box>
 
       <Box
         flexDirection="column"
         justifyContent={TRANSCRIPT_JUSTIFY}
-        borderStyle="round"
-        borderColor="gray"
         paddingX={1}
         paddingBottom={padBottom}
         height={transcriptH}
@@ -774,9 +773,14 @@ export function Chat({
             </>
           )}
           {answeringLine ? (
-            <Text color="yellow" dimColor wrap="truncate">
-              {answeringLine}
-            </Text>
+            <>
+              <Text> </Text>
+              <Text wrap="truncate">
+                <Text color={userBlock.accent}>● </Text>
+                <Text dimColor>{answeringLine}</Text>
+              </Text>
+              <Text> </Text>
+            </>
           ) : null}
           {menuOpen
             ? mentionShown.map((name) => {
@@ -792,33 +796,42 @@ export function Chat({
         </Box>
       </Box>
 
-      <Box
-        flexDirection="column"
-        borderStyle="round"
-        borderColor={busy ? "yellow" : "cyan"}
-        paddingX={1}
-        height={composeInner + 2}
-        overflow="hidden"
-      >
+      <Box flexDirection="column" height={composeInner + 2 * COMPOSE_PAD_Y} overflow="hidden" flexShrink={0}>
+        <ComposeBlockRow background={userBlock.background} accent={userBlock.accent} width={width} />
         {composeView.lines.map((line, i) => {
           const onCaret = i === composeView.line;
+          const mark = composeLineIsFirst(composeView, composeLaid, i) ? "❯ " : "  ";
+          const bg = userBlock.background;
           if (!onCaret) {
+            const body = line.length === 0 ? "" : line;
+            const used = 1 + 1 + 2 + body.length;
             return (
-              <Text key={`c-${i}`} wrap="truncate">
-                {line.length === 0 ? " " : line}
+              <Text key={`c-D{i}`} wrap="truncate">
+                <Text color={userBlock.accent} backgroundColor={bg}>┃</Text>
+                <Text backgroundColor={bg}> </Text>
+                <Text color={userBlock.accent} backgroundColor={bg}>{mark}</Text>
+                <Text backgroundColor={bg}>{body}</Text>
+                <Text backgroundColor={bg}>{" ".repeat(Math.max(0, width - used))}</Text>
               </Text>
             );
           }
           const cell = splitLineAtCaret(line, composeLaid.col);
+          const placeholder = composePlaceholder ?? "";
+          const used = 1 + 1 + 2 + cell.before.length + 1 + cell.after.length + placeholder.length;
           return (
-            <Text key={`c-${i}`} wrap="truncate">
-              {cell.before}
-              {canType ? <Text inverse>{cell.cell}</Text> : <Text dimColor>{cell.cell}</Text>}
-              {cell.after}
-              {composePlaceholder ? <Text dimColor>{composePlaceholder}</Text> : null}
+            <Text key={`c-D{i}`} wrap="truncate">
+              <Text color={userBlock.accent} backgroundColor={bg}>┃</Text>
+              <Text backgroundColor={bg}> </Text>
+              <Text color={userBlock.accent} backgroundColor={bg}>{mark}</Text>
+              <Text backgroundColor={bg}>{cell.before}</Text>
+              {canType ? <Text inverse>{cell.cell}</Text> : <Text dimColor backgroundColor={bg}>{cell.cell}</Text>}
+              <Text backgroundColor={bg}>{cell.after}</Text>
+              {placeholder ? <Text dimColor backgroundColor={bg}>{placeholder}</Text> : null}
+              <Text backgroundColor={bg}>{" ".repeat(Math.max(0, width - used))}</Text>
             </Text>
           );
         })}
+        <ComposeBlockRow background={userBlock.background} accent={userBlock.accent} width={width} />
       </Box>
 
       <Box height={1} overflow="hidden" paddingX={1}>

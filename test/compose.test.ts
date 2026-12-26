@@ -9,6 +9,8 @@ import {
   insertAt,
   layoutCompose,
   lineEndCaret,
+  wordLeftCaret,
+  wordRightCaret,
   lineStartCaret,
   moveCaret,
   moveCaretVertical,
@@ -139,7 +141,7 @@ test("Shift+Enter, LF without return, and Ctrl+J insert a newline; Enter / CR se
   assert.equal(enterLf.type, "send");
 });
 
-test("Cmd+Delete and Cmd+Backspace clear the compose box; Option does not", () => {
+test("Cmd+Delete and Cmd+Backspace clear the compose box; Option+Backspace deletes a word", () => {
   const draft = { text: "hello", caret: 3 };
   const back = handleComposeKey({ super: true, backspace: true }, draft, 40);
   assert.deepEqual(back, { type: "set", draft: { text: "", caret: 0 } });
@@ -152,11 +154,12 @@ test("Cmd+Delete and Cmd+Backspace clear the compose box; Option does not", () =
     assert.equal(optDel.draft.text, "helo");
     assert.equal(optDel.draft.caret, 3);
   }
+  // Alt/Option+Backspace deletes the previous word.
   const optBack = handleComposeKey({ meta: true, backspace: true }, draft, 40);
   assert.equal(optBack.type, "set");
   if (optBack.type === "set") {
-    assert.equal(optBack.draft.text, "helo");
-    assert.equal(optBack.draft.caret, 2);
+    assert.equal(optBack.draft.text, "lo");
+    assert.equal(optBack.draft.caret, 0);
   }
 });
 
@@ -192,4 +195,70 @@ test("Up/Down move between compose lines when the draft is multiline", () => {
   if (top.type === "set") assert.equal(top.draft.caret, 2);
   const single = handleComposeKey({ upArrow: true }, { text: "hi", caret: 1 }, 40);
   assert.deepEqual(single, { type: "scrollTranscript", dir: "up" });
+});
+
+test("CSI-u, modifyOtherKeys, and Esc+CR Shift+Enter insert a newline", () => {
+  const draft = { text: "hi", caret: 2 };
+  for (const seq of ["\x1b[13;2u", "[13;2u", "\x1b[13;2:1u", "\x1b[27;2;13~", "[27;2;13~", "\x1b\r"]) {
+    const cmd = handleComposeKey({}, draft, 40, seq);
+    assert.equal(cmd.type, "set", JSON.stringify(seq));
+    if (cmd.type === "set") assert.equal(cmd.draft.text, "hi\n", JSON.stringify(seq));
+  }
+  assert.equal(handleComposeKey({ return: true, meta: true }, draft, 40, "\x1b\r").type, "set");
+  const altEnter = handleComposeKey({ return: true, meta: true }, draft, 40, "");
+  assert.equal(altEnter.type, "set");
+  if (altEnter.type === "set") assert.equal(altEnter.draft.text, "hi\n");
+  assert.equal(handleComposeKey({ return: true }, draft, 40, "\r").type, "send");
+});
+
+test("Ctrl/Alt+Left/Right and Esc+b / Esc+f move by word", () => {
+  const text = "hello brave world";
+  const left = handleComposeKey({ ctrl: true, leftArrow: true }, { text, caret: 14 }, 60);
+  assert.equal(left.type === "set" && left.draft.caret, 12);
+  const left2 = handleComposeKey({ meta: true, leftArrow: true }, { text, caret: 12 }, 60);
+  assert.equal(left2.type === "set" && left2.draft.caret, 6);
+  const right = handleComposeKey({ ctrl: true, rightArrow: true }, { text, caret: 0 }, 60);
+  assert.equal(right.type === "set" && right.draft.caret, 6);
+  const altRight = handleComposeKey({ meta: true, rightArrow: true }, { text, caret: 6 }, 60);
+  assert.equal(altRight.type === "set" && altRight.draft.caret, 12);
+  const escB = handleComposeKey({ meta: true }, { text, caret: text.length }, 60, "b");
+  assert.equal(escB.type === "set" && escB.draft.caret, 12);
+  const escF = handleComposeKey({ meta: true }, { text, caret: 0 }, 60, "f");
+  assert.equal(escF.type === "set" && escF.draft.caret, 6);
+  assert.equal(wordLeftCaret("one two   ", 10), 4);
+  assert.equal(wordRightCaret("one two", 3), 4);
+});
+
+test("Ctrl+W, Ctrl/Alt+Backspace delete the previous word; Ctrl+Delete deletes the next word", () => {
+  const draft = { text: "hello brave world", caret: 12 };
+  for (const [key, input] of [
+    [{ ctrl: true }, "w"],
+    [{ ctrl: true }, "\x17"],
+    [{ ctrl: true, backspace: true }, ""],
+    [{ backspace: true }, "\b"],
+    [{ ctrl: true, backspace: true }, "\x1b[127;5u"],
+    [{ meta: true, backspace: true }, "\x1b\x7f"],
+  ] as const) {
+    const cmd = handleComposeKey(key, draft, 60, input);
+    assert.equal(cmd.type, "set", JSON.stringify(input));
+    if (cmd.type === "set") {
+      assert.equal(cmd.draft.text, "hello world", JSON.stringify(input));
+      assert.equal(cmd.draft.caret, 6, JSON.stringify(input));
+    }
+  }
+  const del = handleComposeKey({ ctrl: true, delete: true }, { text: "hello brave world", caret: 5 }, 60);
+  assert.equal(del.type === "set" && del.draft.text, "hello world");
+  assert.equal(del.type === "set" && del.draft.caret, 5);
+});
+
+test("Home/End move to the current visual line edges", () => {
+  const text = "hello world";
+  const home = handleComposeKey({ home: true }, { text, caret: 8 }, 8);
+  assert.equal(home.type === "set" && home.draft.caret, 6);
+  const end = handleComposeKey({ end: true }, { text, caret: 8 }, 8);
+  assert.equal(end.type === "set" && end.draft.caret, 11);
+  const homeSeq = handleComposeKey({}, { text, caret: 3 }, 40, "\x1b[1~");
+  assert.equal(homeSeq.type === "set" && homeSeq.draft.caret, 0);
+  const endSeq = handleComposeKey({}, { text, caret: 3 }, 40, "\x1b[F");
+  assert.equal(endSeq.type === "set" && endSeq.draft.caret, 11);
 });
