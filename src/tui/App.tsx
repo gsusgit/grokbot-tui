@@ -3,6 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppConfig } from "../config.js";
 import { loadCursorAccount, readInstalledAppVersion } from "../client/cursorAccount.js";
 import { openHostClient } from "../client/factory.js";
+import {
+  applyReadMarks,
+  loadReadMarks,
+  pruneReadMarks,
+  saveReadMarks,
+} from "../client/readState.js";
 import { readRosterCache, writeRosterCache } from "../client/rosterCache.js";
 import { HostClientError, type Agent, type HostClient, type HostErrorKind } from "../client/types.js";
 import { errorMessage } from "../redact.js";
@@ -21,6 +27,27 @@ type Props = {
   token?: string;
   mock: boolean;
 };
+
+/** Lobby key for local read watermarks (per gateway session; "mock" for the mock host). */
+export function readStateKey(host: HostClient): string {
+  return host.rosterCacheKey ?? host.source;
+}
+
+/**
+ * Note chats the host itself reports as read (raw roster rows, before the local overlay).
+ * The lobby overlay is applied at render time so the chat keeps the raw unread baseline.
+ */
+export function rosterForLobby(host: HostClient, roster: Agent[]): void {
+  const key = readStateKey(host);
+  const marks = loadReadMarks(key);
+  const pruned = pruneReadMarks(marks, roster);
+  if (pruned !== marks) saveReadMarks(key, pruned);
+}
+
+/** Lobby rows with unread badges cleared for chats already read in this TUI. */
+export function lobbyAgents(host: HostClient, roster: Agent[]): Agent[] {
+  return applyReadMarks(roster, loadReadMarks(readStateKey(host)));
+}
 
 function pickDefault(agents: Agent[], wanted?: string): Agent | undefined {
   if (!wanted) return undefined;
@@ -86,6 +113,7 @@ export function App({ config, token, mock }: Props) {
       if (options.showRefreshing) setRosterRefreshing(true);
       try {
         const roster = await host.listAgents();
+        rosterForLobby(host, roster);
         if (gen !== rosterGenRef.current) return;
         if (host.rosterCacheKey) writeRosterCache(host.rosterCacheKey, roster);
         if (options.openScreen) {
@@ -177,7 +205,7 @@ export function App({ config, token, mock }: Props) {
   if (screen.name === "picker") {
     return (
       <Picker
-        agents={agents}
+        agents={lobbyAgents(client, agents)}
         refreshing={rosterRefreshing}
         onSelect={(agent) => setScreen({ name: "chat", agent })}
         onRefresh={() => void refreshRoster()}
@@ -192,7 +220,10 @@ export function App({ config, token, mock }: Props) {
       roster={agents}
       timeoutMs={config.waitTimeoutMs}
       pollMs={config.pollIntervalMs}
-      onRoster={setAgents}
+      onRoster={(next) => {
+        rosterForLobby(client, next);
+        setAgents(next);
+      }}
       onSwitch={() => setScreen({ name: "picker" })}
     />
   );

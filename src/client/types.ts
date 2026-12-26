@@ -32,6 +32,12 @@ export type Agent = {
   /** Names from host `remoteMembers` or resolved against the bot roster. */
   members?: AgentMember[];
   unreadCount?: number;
+  /** Host `lastMessageId` — changes when the conversation gets a newer message. */
+  lastMessageId?: string;
+  /** Host `newestEntryId`, when the roster row carried one. */
+  newestEntryId?: string;
+  /** Host `lastActivityAt` (ms) — moves when the conversation changes. */
+  lastActivityAtMs?: number;
   /** The bot is waiting on an answer or approval from the user. */
   awaitingUser?: boolean;
 };
@@ -151,6 +157,11 @@ export interface HostClient {
   interrupt(agentId: string): Promise<{ hadActiveRun: boolean }>;
   answerQuestion(agentId: string, entryId: string, value: string): Promise<void>;
   react(agentId: string, entryId: string, emoji: string): Promise<void>;
+  /**
+   * Mark the chat read on the host (gateway `setAgentUnread` with isUnread false), the same
+   * write the desktop app does when it opens a chat, so its unread badge clears too.
+   */
+  markAgentRead?(agentId: string): Promise<void>;
 }
 
 export type HostErrorKind = "missing-auth" | "host-down" | "unauthorized" | "unknown";

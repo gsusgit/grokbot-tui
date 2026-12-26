@@ -334,6 +334,18 @@ export class HttpHostClient implements HostClient {
     }
   }
 
+  /**
+   * Same write as the desktop app's mark read on open: setAgentUnread with
+   * isUnread false (and followed threads), so the unread badge clears on the host.
+   */
+  async markAgentRead(agentId: string): Promise<void> {
+    try {
+      await this.#call("setAgentUnread", { id: agentId, isUnread: false, markFollowedThreadsRead: true }, AbortSignal.timeout(15_000));
+    } catch (err) {
+      throw mapSessionError(err, this.#session);
+    }
+  }
+
   async interrupt(agentId: string): Promise<{ hadActiveRun: boolean }> {
     try {
       const result = (await this.#call("interruptAgentRun", { id: agentId })) as {

@@ -175,6 +175,12 @@ export class MockHostClient implements HostClient {
     return cloneTurns(turns);
   }
 
+  async markAgentRead(agentId: string): Promise<void> {
+    this.#guard();
+    const agent = this.#agents.find((row) => row.id === agentId || row.name === agentId);
+    if (agent) delete agent.unreadCount;
+  }
+
   /** Simulate a bot starting or finishing a run from the Grok Bot app. */
   setRunning(agentId: string, running: boolean): void {
     this.#guard();

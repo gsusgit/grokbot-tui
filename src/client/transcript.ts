@@ -64,10 +64,17 @@ export function asAgentRow(value: unknown): Agent | null {
   const awaiting = isRecord(value.awaitingUserResponse) ? value.awaitingUserResponse : undefined;
   const awaitingReason = awaiting && typeof awaiting.reason === "string" ? cardLine(awaiting.reason) : "";
   const unread = value.hasUnread === false ? 0 : typeof value.unreadCount === "number" ? value.unreadCount : 0;
+  const lastMessageId = asNonEmptyString(value.lastMessageId);
+  const newestEntryId = asNonEmptyString(value.newestEntryId);
+  const lastActivityAtMs =
+    typeof value.lastActivityAt === "number" && Number.isFinite(value.lastActivityAt) ? value.lastActivityAt : undefined;
   return {
     id,
     name,
     ...(unread > 0 ? { unreadCount: unread } : {}),
+    ...(lastMessageId ? { lastMessageId } : {}),
+    ...(newestEntryId ? { newestEntryId } : {}),
+    ...(lastActivityAtMs !== undefined ? { lastActivityAtMs } : {}),
     ...(value.awaitingUserResponse ? { awaitingUser: true } : {}),
     ...(title ? { title } : {}),
     isGroup,

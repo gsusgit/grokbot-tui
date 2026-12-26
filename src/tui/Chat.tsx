@@ -1,6 +1,13 @@
 import { Box, Text, useApp, useInput, useStdout, useWindowSize } from "ink";
 import { setTimeout as delay } from "node:timers/promises";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  loadReadMarks,
+  noteRead,
+  rosterMarker,
+  saveReadMarks,
+  transcriptTailId,
+} from "../client/readState.js";
 import type { Agent, ChatTurn, HostClient } from "../client/types.js";
 import { HostClientError } from "../client/types.js";
 import { errorMessage } from "../redact.js";
@@ -59,7 +66,6 @@ import { cursorCellStyle, useCursorBlink } from "./cursorBlink.js";
 import { insertPastedImagePath, readClipboardPaste } from "./clipboard.js";
 import { answeringMemberNames, memberListLabel } from "./roster.js";
 import {
-  ACTIVITY_LINE_ROWS,
   activityLineRows,
   chatPresence,
   cornerStatus,
@@ -344,6 +350,51 @@ export function Chat({
     setPresence(next);
   }, []);
 
+  /**
+   * Mark this chat read: locally (lobby watermark) right away, and on the host via
+   * setAgentUnread so the desktop app badge clears too. Never throws into the chat.
+   * Skips the host call when the same position was already acknowledged.
+   */
+  const readSyncRef = useRef<{ position: string; acked: boolean; inflight: boolean } | null>(null);
+  const syncRead = useCallback(
+    (row: Agent, shownTurns: ChatTurn[]) => {
+      const key = client.rosterCacheKey ?? client.source;
+      const tailEntryId = transcriptTailId(shownTurns);
+      const position = [rosterMarker(row) ?? "", row.lastActivityAtMs ?? "", tailEntryId ?? "", row.unreadCount ?? 0].join("|");
+      const state = readSyncRef.current;
+      // Same position: done, in flight, or already tried and refused — do not hammer the host.
+      if (state && state.position === position) return;
+      const marks = loadReadMarks(key);
+      const prev = marks[row.id];
+      const alreadyAcked = state?.position === position ? state.acked : false;
+      saveReadMarks(key, noteRead(marks, row, { ...(tailEntryId ? { tailEntryId } : {}), serverAck: alreadyAcked }));
+      const canMark = typeof client.markAgentRead === "function";
+      if (!canMark || alreadyAcked || (prev?.serverAck && state?.position === position)) {
+        readSyncRef.current = { position, acked: alreadyAcked, inflight: false };
+        return;
+      }
+      readSyncRef.current = { position, acked: false, inflight: true };
+      client.markAgentRead!(row.id).then(
+        () => {
+          // Only flag the ack: a newer read may have moved the watermark meanwhile.
+          const latest = loadReadMarks(key);
+          const current = latest[row.id];
+          if (current && !current.serverAck) saveReadMarks(key, { ...latest, [row.id]: { ...current, serverAck: true } });
+          if (readSyncRef.current?.position === position) {
+            readSyncRef.current = { position, acked: true, inflight: false };
+          }
+        },
+        () => {
+          // Host refused or is unreachable: the local watermark still clears the TUI lobby.
+          if (readSyncRef.current?.position === position) {
+            readSyncRef.current = { position, acked: false, inflight: false };
+          }
+        },
+      );
+    },
+    [client],
+  );
+
   const hydrateGenRef = useRef(0);
   const hydrateInflightRef = useRef(false);
   const hydrateKeyRef = useRef("");
@@ -386,6 +437,7 @@ export function Chat({
       setTurns(history);
       setStatus({ kind: "idle" });
       setPollReady(true);
+      syncRead(liveRosterRef.current.find((row) => row.id === agentId) ?? agentRef.current, history);
       scheduleImageHydrate(history);
     } catch (err) {
       if (revision !== transcriptRevisionRef.current) return;
@@ -393,7 +445,7 @@ export function Chat({
       setStatus({ kind: "error", message });
       setPollReady(true);
     }
-  }, [agentId, client, scheduleImageHydrate]);
+  }, [agentId, client, scheduleImageHydrate, syncRead]);
 
   useEffect(() => {
     void load();
@@ -429,6 +481,12 @@ export function Chat({
   useEffect(() => {
     syncPresence(liveAgent, liveRoster, turns);
   }, [liveAgent, liveRoster, syncPresence, turns]);
+
+  // While this chat is open, anything that arrives is being read: keep it marked read.
+  useEffect(() => {
+    if (!pollReady || status.kind === "loading" || status.kind === "error") return;
+    syncRead(liveRoster.find((row) => row.id === agentId) ?? agent, turns);
+  }, [agent, agentId, liveRoster, pollReady, status.kind, syncRead, turns]);
 
   useEffect(() => {
     setMentionDismissed(false);
@@ -838,7 +896,15 @@ export function Chat({
       </Box>
 
       {presence.kind !== "idle" ? (
-        <Box height={ACTIVITY_LINE_ROWS} paddingX={1} overflow="hidden" flexShrink={0}>
+        <Box
+          height={1}
+          marginX={1}
+          marginTop={1}
+          marginBottom={1}
+          paddingX={USER_BLOCK_PAD_X}
+          overflow="hidden"
+          flexShrink={0}
+        >
           <Text wrap="truncate">
             {presence.kind === "needs-you" ? (
               <Text color="red" bold>

@@ -196,17 +196,20 @@ test("chromeRows reserves the activity line above the prompt only while it is vi
   assert.equal(activityLineRows({ kind: "idle" }), 0);
   assert.equal(activityLineRows({ kind: "working", text: "x" }), ACTIVITY_LINE_ROWS);
   assert.equal(activityLineRows({ kind: "needs-you", text: "x" }), ACTIVITY_LINE_ROWS);
-  assert.equal(ACTIVITY_LINE_ROWS, 1);
-  assert.equal(chromeRows(1, 1), chromeRows(1) + 1);
+  // blank row + activity line + blank row
+  assert.equal(ACTIVITY_LINE_ROWS, 3);
+  assert.equal(chromeRows(1, ACTIVITY_LINE_ROWS), chromeRows(1) + 3);
   assert.equal(chromeRows(3, 0), chromeRows(3));
   const rows = 24;
   assert.equal(
-    transcriptInnerHeight(rows, 1, TRANSCRIPT_PAD_BOTTOM, 1),
-    transcriptInnerHeight(rows, 1, TRANSCRIPT_PAD_BOTTOM) - 1,
+    transcriptInnerHeight(rows, 1, TRANSCRIPT_PAD_BOTTOM, ACTIVITY_LINE_ROWS),
+    transcriptInnerHeight(rows, 1, TRANSCRIPT_PAD_BOTTOM) - ACTIVITY_LINE_ROWS,
   );
-  // header + transcript + activity line + prompt + gap + footer fill the terminal exactly
+  // header + transcript + activity block (gap + line + gap) + prompt + gap + footer fill the terminal exactly
   assert.equal(
-    transcriptInnerHeight(rows, 2, TRANSCRIPT_PAD_BOTTOM, 1) + TRANSCRIPT_PAD_BOTTOM + chromeRows(2, 1),
+    transcriptInnerHeight(rows, 2, TRANSCRIPT_PAD_BOTTOM, ACTIVITY_LINE_ROWS) +
+      TRANSCRIPT_PAD_BOTTOM +
+      chromeRows(2, ACTIVITY_LINE_ROWS),
     rows,
   );
 });

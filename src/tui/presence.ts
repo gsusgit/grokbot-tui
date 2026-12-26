@@ -13,8 +13,11 @@ export type ChatPresence =
 
 export const IDLE_PRESENCE: ChatPresence = { kind: "idle" };
 
-/** Rows the activity line takes above the prompt while it is visible. */
-export const ACTIVITY_LINE_ROWS = 1;
+/**
+ * Rows the activity line takes above the prompt while it is visible:
+ * 1 blank row above + the line itself + 1 blank row below.
+ */
+export const ACTIVITY_LINE_ROWS = 3;
 
 export const WORKING_FALLBACK = "Working…";
 export const THINKING_FALLBACK = "Thinking…";
