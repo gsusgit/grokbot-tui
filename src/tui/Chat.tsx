@@ -830,17 +830,22 @@ export function Chat({
       <Box
         flexDirection="column"
         marginX={1}
+        width={promptInnerWidth + 2}
         paddingY={0}
-        borderStyle="single"
-        borderColor={userBlock.promptBorder}
         backgroundColor={userBlock.promptBackground}
         height={composeInner + 2 * COMPOSE_PAD_Y + 2}
         overflow="hidden"
         flexShrink={0}
       >
+        {/* Square border drawn by hand so every border cell carries the prompt background. */}
+        <Text wrap="truncate" color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>
+          {`┌${"─".repeat(promptInnerWidth)}┐`}
+        </Text>
         {/* 1 full padding row above the text, painted edge to edge. */}
         <Text wrap="truncate" backgroundColor={userBlock.promptBackground}>
-          {" ".repeat(promptInnerWidth)}
+          <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
+          <Text backgroundColor={userBlock.promptBackground}>{" ".repeat(promptInnerWidth)}</Text>
+          <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
         </Text>
         {composeView.lines.map((line, i) => {
           const onCaret = i === composeView.line;
@@ -849,10 +854,12 @@ export function Chat({
             const shown = composeDisplayLine(line);
             return (
               <Text key={`c-${i}`} wrap="truncate" backgroundColor={bg}>
-                {" "}
-                {shown}
-                {" ".repeat(Math.max(0, composeWidth - shown.length))}
-                {" "}
+                <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
+                <Text backgroundColor={bg}>{" "}</Text>
+                <Text backgroundColor={bg}>{shown}</Text>
+                <Text backgroundColor={bg}>{" ".repeat(Math.max(0, composeWidth - shown.length))}</Text>
+                <Text backgroundColor={bg}>{" "}</Text>
+                <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
               </Text>
             );
           }
@@ -861,6 +868,7 @@ export function Chat({
           const used = cell.before.length + cell.cell.length + cell.after.length + placeholder.length;
           return (
             <Text key={`c-${i}`} wrap="truncate" backgroundColor={bg}>
+              <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
               <Text backgroundColor={bg}> </Text>
               <Text backgroundColor={bg}>{cell.before}</Text>
               {canType ? <Text inverse>{cell.cell}</Text> : <Text dimColor backgroundColor={bg}>{cell.cell}</Text>}
@@ -868,12 +876,18 @@ export function Chat({
               {placeholder ? <Text dimColor backgroundColor={bg}>{placeholder}</Text> : null}
               {used < composeWidth ? <Text backgroundColor={bg}>{" ".repeat(composeWidth - used)}</Text> : null}
               <Text backgroundColor={bg}> </Text>
+              <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
             </Text>
           );
         })}
         {/* 1 full padding row below the text, painted edge to edge. */}
         <Text wrap="truncate" backgroundColor={userBlock.promptBackground}>
-          {" ".repeat(promptInnerWidth)}
+          <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
+          <Text backgroundColor={userBlock.promptBackground}>{" ".repeat(promptInnerWidth)}</Text>
+          <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
+        </Text>
+        <Text wrap="truncate" color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>
+          {`└${"─".repeat(promptInnerWidth)}┘`}
         </Text>
       </Box>
 
