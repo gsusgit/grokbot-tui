@@ -43,7 +43,6 @@ import {
   DISABLE_MOUSE,
   ENABLE_MOUSE,
   scrollDeltaForButton,
-  WHEEL_LINE_DELTA,
 } from "./mouse.js";
 import {
   completeMention,
@@ -56,6 +55,7 @@ import {
   wrapMentionIndex,
 } from "./mentions.js";
 import { isCtrlKey } from "./keys.js";
+import { cursorCellStyle, useCursorBlink } from "./cursorBlink.js";
 import { insertPastedImagePath, readClipboardPaste } from "./clipboard.js";
 import { answeringIndicator, answeringMemberNames, busyNamesSignature, memberListLabel } from "./roster.js";
 import {
@@ -692,12 +692,8 @@ export function Chat({
         .catch(() => undefined);
       return;
     }
-    const cmd = handleComposeKey(key, draftRef.current, inner, input);
-    if (cmd.type === "scrollTranscript") {
-      const delta = cmd.dir === "up" ? WHEEL_LINE_DELTA : -WHEEL_LINE_DELTA;
-      setScrollOffset((offset) => applyScrollDelta(offset, delta, rowCount, lineBudget));
-      return;
-    }
+    // Up/Down move the prompt caret; the transcript scrolls with PgUp/PgDn, the wheel, Ctrl+u/d.
+    const cmd = handleComposeKey(key, draftRef.current, composeWidth, input);
     if (cmd.type === "set") {
       const busyEdit = current.kind === "loading";
       if (busyEdit && cmd.draft.text !== draftRef.current.text) return;
@@ -732,7 +728,9 @@ export function Chat({
   const canType = status.kind !== "sending" && status.kind !== "loading";
   const busy = status.kind === "sending";
   answeringRef.current = answeringLine != null;
-  const composePlaceholder = draft.text.length === 0 ? "Escribe un mensaje…" : null;
+  const composePlaceholder = draft.text.length === 0 ? (busy ? "waiting…" : "message") : null;
+  const cursorOn = useCursorBlink(canType, draft.text, draft.caret);
+  const cursorStyle = cursorCellStyle(canType, cursorOn);
   const headerActive = status.kind !== "idle" || answeringLine != null;
 
   return (
@@ -867,7 +865,15 @@ export function Chat({
             <Text key={`c-${i}`} wrap="truncate" backgroundColor={bg}>
               <Text backgroundColor={bg}>{pad}</Text>
               <Text backgroundColor={bg}>{cell.before}</Text>
-              {canType ? <Text inverse>{cell.cell}</Text> : <Text dimColor backgroundColor={bg}>{cell.cell}</Text>}
+              {cursorStyle === "inverse" ? (
+                <Text inverse>{cell.cell}</Text>
+              ) : cursorStyle === "plain" ? (
+                <Text backgroundColor={bg}>{cell.cell}</Text>
+              ) : (
+                <Text dimColor backgroundColor={bg}>
+                  {cell.cell}
+                </Text>
+              )}
               <Text backgroundColor={bg}>{cell.after}</Text>
               {placeholder ? (
                 <Text dimColor backgroundColor={bg}>

@@ -121,7 +121,8 @@ Out of scope in v1: creating or deleting agents or channels, seating members, st
 | Shift+Enter / Ctrl+J                               | chat compose   | Newline                                                                  |
 | ← → / Ctrl+a / Ctrl+e                              | chat compose   | Move caret (Ctrl+a/e = whole draft). Cmd+← / Cmd+→ = current visual line |
 | Cmd+Delete / Cmd+Backspace                         | chat compose   | Clear the draft                                                          |
-| PgUp / PgDn / wheel / Home / End / Ctrl+u / Ctrl+d | chat           | Scroll history. ↑ ↓ scroll only while the draft is a single line         |
+| ↑ ↓                                                | chat compose   | Move caret: single line ↑ = start, ↓ = end; multiline ↑/↓ = one line (first line ↑ = start, last line ↓ = end) |
+| PgUp / PgDn / wheel / Home / End / Ctrl+u / Ctrl+d | chat           | Scroll history                                                           |
 | Tab / Enter / ↑ ↓                                  | mention menu   | Complete or move                                                         |
 | Ctrl+c                                             | anywhere       | Quit                                                                     |
 

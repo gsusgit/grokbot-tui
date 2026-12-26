@@ -147,19 +147,23 @@ export function lineEndCaret(layout: ComposeLayout, textLength: number): number 
 }
 
 /**
- * Move the caret up/down among visual/hard compose lines.
- * Returns null when the draft is a single visual line (caller may scroll the transcript).
+ * Move the caret up/down among visual/hard compose lines (never scrolls the transcript).
+ * Single-line draft: up goes to the start (0), down to the end (text length).
+ * Multiline draft: move one line, keeping the column (clamped to that line's length);
+ * up on the first line goes to the start of that line, down on the last line goes to
+ * the end of that line.
  */
 export function moveCaretVertical(
   text: string,
   caret: number,
   width: number,
   dir: -1 | 1,
-): number | null {
+): number {
   const laid = layoutCompose(text, caret, width);
-  if (laid.lines.length <= 1) return null;
+  if (laid.lines.length <= 1) return dir < 0 ? 0 : text.length;
   const nextLine = laid.line + dir;
-  if (nextLine < 0 || nextLine >= laid.lines.length) return caret;
+  if (nextLine < 0) return lineStartCaret(laid);
+  if (nextLine >= laid.lines.length) return lineEndCaret(laid, text.length);
   const nextRow = laid.lines[nextLine] ?? "";
   return caretFromLineCol(laid, nextLine, Math.min(laid.col, nextRow.length), text.length);
 }
@@ -266,7 +270,6 @@ export type Draft = { text: string; caret: number };
 export type ComposeCommand =
   | { type: "send" }
   | { type: "set"; draft: Draft }
-  | { type: "scrollTranscript"; dir: "up" | "down" }
   | { type: "unhandled" };
 
 function isCommand(key: ComposeKey): boolean {
@@ -298,14 +301,12 @@ export function handleComposeKey(
     return { type: "set", draft: { text: draft.text, caret: lineEndCaret(laid, draft.text.length) } };
   }
   if (key.upArrow && !key.ctrl && !isCommand(key)) {
-    const next = moveCaretVertical(draft.text, draft.caret, width, -1);
-    if (next == null) return { type: "scrollTranscript", dir: "up" };
-    return { type: "set", draft: { text: draft.text, caret: next } };
+    const caret = moveCaretVertical(draft.text, draft.caret, width, -1);
+    return { type: "set", draft: { text: draft.text, caret } };
   }
   if (key.downArrow && !key.ctrl && !isCommand(key)) {
-    const next = moveCaretVertical(draft.text, draft.caret, width, 1);
-    if (next == null) return { type: "scrollTranscript", dir: "down" };
-    return { type: "set", draft: { text: draft.text, caret: next } };
+    const caret = moveCaretVertical(draft.text, draft.caret, width, 1);
+    return { type: "set", draft: { text: draft.text, caret } };
   }
   const wordMod = (key.ctrl === true || key.meta === true) && !isCommand(key);
   if (key.leftArrow && wordMod) {

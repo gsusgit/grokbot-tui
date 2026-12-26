@@ -191,11 +191,56 @@ test("Up/Down move between compose lines when the draft is multiline", () => {
   assert.equal(up, 2);
   const down = moveCaretVertical(text, 2, 8, 1);
   assert.equal(down, 8);
+  // Already on the first line: Up goes to the start of that line.
   const top = handleComposeKey({ upArrow: true }, { text, caret: 2 }, 8);
-  assert.equal(top.type, "set");
-  if (top.type === "set") assert.equal(top.draft.caret, 2);
-  const single = handleComposeKey({ upArrow: true }, { text: "hi", caret: 1 }, 40);
-  assert.deepEqual(single, { type: "scrollTranscript", dir: "up" });
+  assert.deepEqual(top, { type: "set", draft: { text, caret: 0 } });
+  // Already on the last line: Down goes to the end of that line.
+  const bottom = handleComposeKey({ downArrow: true }, { text, caret: 8 }, 8);
+  assert.deepEqual(bottom, { type: "set", draft: { text, caret: 11 } });
+});
+
+test("Up/Down on a single-line draft move the caret to the start / end instead of scrolling", () => {
+  assert.deepEqual(handleComposeKey({ upArrow: true }, { text: "hi", caret: 1 }, 40), {
+    type: "set",
+    draft: { text: "hi", caret: 0 },
+  });
+  assert.deepEqual(handleComposeKey({ downArrow: true }, { text: "hi", caret: 1 }, 40), {
+    type: "set",
+    draft: { text: "hi", caret: 2 },
+  });
+  assert.deepEqual(handleComposeKey({ upArrow: true }, { text: "", caret: 0 }, 40), {
+    type: "set",
+    draft: { text: "", caret: 0 },
+  });
+  assert.deepEqual(handleComposeKey({ downArrow: true }, { text: "", caret: 0 }, 40), {
+    type: "set",
+    draft: { text: "", caret: 0 },
+  });
+});
+
+test("Up/Down across multiline drafts keep the column, clamped to the target line", () => {
+  const text = "abcdef\nxy\nlonger line";
+  // From column 4 of the first line down onto "xy": clamped to its end (offset 9).
+  assert.equal(moveCaretVertical(text, 4, 40, 1), 9);
+  // From column 1 of "xy" down onto "longer line": column 1 kept.
+  assert.equal(moveCaretVertical(text, 8, 40, 1), 11);
+  // Up from "longer line" column 1 back to "xy": column 1 exists there, so it is kept.
+  assert.equal(moveCaretVertical(text, 11, 40, -1), 8);
+  // Up from "longer line" column 5 onto "xy": clamped to the end of "xy" (offset 9).
+  assert.equal(moveCaretVertical(text, 15, 40, -1), 9);
+  // Up on the first line goes to the very start; Down on the last line goes to the very end.
+  assert.equal(moveCaretVertical(text, 3, 40, -1), 0);
+  assert.equal(moveCaretVertical(text, 12, 40, 1), text.length);
+  // Wrapped visual lines count as lines too.
+  const wrapped = "hello world";
+  assert.deepEqual(handleComposeKey({ upArrow: true }, { text: wrapped, caret: 8 }, 8), {
+    type: "set",
+    draft: { text: wrapped, caret: 2 },
+  });
+  assert.deepEqual(handleComposeKey({ downArrow: true }, { text: wrapped, caret: 2 }, 8), {
+    type: "set",
+    draft: { text: wrapped, caret: 8 },
+  });
 });
 
 test("CSI-u, modifyOtherKeys, and Esc+CR Shift+Enter insert a newline", () => {
