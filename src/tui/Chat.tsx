@@ -21,6 +21,7 @@ import {
   applyScrollDelta,
   chromeRows,
   HEADER_ROWS,
+  COMPOSE_PAD_Y,
   ANSWERING_INDICATOR_ROWS,
   innerWidth,
   isFullPictureRun,
@@ -314,6 +315,8 @@ export function Chat({
   const userBlock = loadUserBlockTheme();
   // Prompt box shares the transcript column: 1 col margin + 1 border + 1 inner pad, each side.
   const composeWidth = Math.max(4, width - 6);
+  // Full interior between the prompt borders: text width + 1 pad column on each side.
+  const promptInnerWidth = composeWidth + 2;
   const composeLaid = layoutCompose(draft.text, draft.caret, composeWidth);
   const composeInner = composeInnerHeight(composeLaid.lines.length);
   const composeView = visibleComposeWindow(composeLaid.lines, composeLaid.line, composeInner);
@@ -831,10 +834,14 @@ export function Chat({
         borderStyle="single"
         borderColor={userBlock.promptBorder}
         backgroundColor={userBlock.promptBackground}
-        height={composeInner + 2}
+        height={composeInner + 2 * COMPOSE_PAD_Y + 2}
         overflow="hidden"
         flexShrink={0}
       >
+        {/* 1 full padding row above the text, painted edge to edge. */}
+        <Text wrap="truncate" backgroundColor={userBlock.promptBackground}>
+          {" ".repeat(promptInnerWidth)}
+        </Text>
         {composeView.lines.map((line, i) => {
           const onCaret = i === composeView.line;
           const bg = userBlock.promptBackground;
@@ -864,6 +871,10 @@ export function Chat({
             </Text>
           );
         })}
+        {/* 1 full padding row below the text, painted edge to edge. */}
+        <Text wrap="truncate" backgroundColor={userBlock.promptBackground}>
+          {" ".repeat(promptInnerWidth)}
+        </Text>
       </Box>
 
       <Box height={1} marginTop={1} overflow="hidden" paddingX={1}>
