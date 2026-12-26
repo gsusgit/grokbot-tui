@@ -20,7 +20,6 @@ import {
   applyScrollDelta,
   chromeRows,
   HEADER_ROWS,
-  COMPOSE_PAD_Y,
   ANSWERING_INDICATOR_ROWS,
   innerWidth,
   isFullPictureRun,
@@ -804,10 +803,10 @@ export function Chat({
         flexDirection="column"
         marginX={1}
         paddingX={1}
-        paddingY={COMPOSE_PAD_Y}
+        paddingY={0}
         borderStyle="round"
         borderColor={userBlock.promptBorder}
-        height={composeInner + 2 * COMPOSE_PAD_Y + 2}
+        height={composeInner + 2}
         overflow="hidden"
         flexShrink={0}
       >
