@@ -433,8 +433,9 @@ export const COMPOSE_PAD_Y = 1;
 
 export function chromeRows(composeInner = MIN_COMPOSE_INNER): number {
   const inner = Math.max(MIN_COMPOSE_INNER, composeInner);
-  // header (name line + thin rule = 2) + prompt block (inner lines + 1 pad row above and below) + footer (1)
-  return HEADER_ROWS + (inner + 2 * COMPOSE_PAD_Y) + 1;
+  // header (name line + thin rule = 2) + prompt box (inner lines + 1 pad row above and below + top/bottom border) + footer (1)
+  // +1 blank row between the prompt border and the footer hints
+  return HEADER_ROWS + (inner + 2 * COMPOSE_PAD_Y + 2) + 1 + 1;
 }
 
 export function transcriptInnerHeight(

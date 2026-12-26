@@ -8,6 +8,8 @@ export type UserBlockTheme = {
   background: string;
   /** Prompt block background, distinct from the user-message background and the page background. */
   promptBackground: string;
+  /** Soft border around the transparent prompt. Omarchy muted, or gray. */
+  promptBorder: string;
   /** Color of the user's sender bar. */
   accent: string;
   mode: "light" | "dark" | "unknown";
@@ -17,6 +19,7 @@ export type UserBlockTheme = {
 export const FALLBACK_USER_BLOCK: UserBlockTheme = {
   background: "blackBright",
   promptBackground: "black",
+  promptBorder: "gray",
   accent: "cyan",
   mode: "unknown",
   source: "fallback",
@@ -98,7 +101,16 @@ export function userBlockFromColors(colors: Record<string, string>): UserBlockTh
   if (!prompt) {
     prompt = mode === "light" ? mix(background, [0, 0, 0], 0.12) : mix(background, [0, 0, 0], 0.22);
   }
-  return { background: rgbToHex(userBg), promptBackground: rgbToHex(prompt), accent, mode, source: "omarchy" };
+  const muted = hexToRgb(colors.muted) ?? hexToRgb(colors.dark_foreground);
+  const promptBorder = muted ? rgbToHex(muted) : "gray";
+  return {
+    background: rgbToHex(userBg),
+    promptBackground: rgbToHex(prompt),
+    promptBorder,
+    accent,
+    mode,
+    source: "omarchy",
+  };
 }
 
 export function defaultThemePaths(home = homedir()): string[] {
