@@ -441,20 +441,22 @@ export const ANSWERING_INDICATOR_ROWS = 3;
 export const HEADER_ROWS = 2;
 export const COMPOSE_PAD_Y = 1;
 
-export function chromeRows(composeInner = MIN_COMPOSE_INNER): number {
+export function chromeRows(composeInner = MIN_COMPOSE_INNER, activityRows = 0): number {
   const inner = Math.max(MIN_COMPOSE_INNER, composeInner);
   // header (name line + thin rule = 2) + borderless prompt block (inner lines + 1 pad row above and below) + footer (1)
   // +1 blank row between the prompt block and the footer hints
-  return HEADER_ROWS + (inner + 2 * COMPOSE_PAD_Y) + 1 + 1;
+  // + activityRows: the working / needs-you line directly above the prompt, when shown
+  return HEADER_ROWS + (inner + 2 * COMPOSE_PAD_Y) + 1 + 1 + Math.max(0, activityRows);
 }
 
 export function transcriptInnerHeight(
   terminalRows: number,
   composeInner = MIN_COMPOSE_INNER,
   padBottom = TRANSCRIPT_PAD_BOTTOM,
+  activityRows = 0,
 ): number {
   // The transcript has no border any more, so only the bottom pad is reserved.
-  const outer = Math.max(2, terminalRows - chromeRows(composeInner));
+  const outer = Math.max(2, terminalRows - chromeRows(composeInner, activityRows));
   return Math.max(1, outer - Math.max(0, padBottom));
 }
 

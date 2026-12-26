@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { cardFromEntry, cardLine, cardText, stripControls } from "./cards.js";
-import type { Agent, AgentMember, ChatImage, ChatTurn } from "./types.js";
+import type { Agent, AgentActivity, AgentMember, ChatImage, ChatTurn } from "./types.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === "object" && !Array.isArray(value);
@@ -33,6 +33,19 @@ function namedMembers(value: unknown): AgentMember[] {
   return out;
 }
 
+function asActivity(value: unknown): AgentActivity | undefined {
+  if (!isRecord(value) || typeof value.kind !== "string" || value.kind.length === 0) return undefined;
+  const tool = typeof value.tool === "string" && value.tool ? value.tool : undefined;
+  const detail = typeof value.detail === "string" ? cardLine(value.detail) : "";
+  const target = typeof value.target === "string" && value.target ? value.target : undefined;
+  return {
+    kind: value.kind,
+    ...(tool ? { tool } : {}),
+    ...(detail ? { detail } : {}),
+    ...(target ? { target } : {}),
+  };
+}
+
 export function asAgentRow(value: unknown): Agent | null {
   if (!isRecord(value)) return null;
   const id = typeof value.id === "string" ? value.id : typeof value.agentId === "string" ? value.agentId : "";
@@ -46,6 +59,10 @@ export function asAgentRow(value: unknown): Agent | null {
   const isRunning = typeof value.isRunning === "boolean" ? value.isRunning : undefined;
   const isComposingMessage =
     typeof value.isComposingMessage === "boolean" ? value.isComposingMessage : undefined;
+  const isRunningTurn = typeof value.isRunningTurn === "boolean" ? value.isRunningTurn : undefined;
+  const currentActivity = asActivity(value.currentActivity);
+  const awaiting = isRecord(value.awaitingUserResponse) ? value.awaitingUserResponse : undefined;
+  const awaitingReason = awaiting && typeof awaiting.reason === "string" ? cardLine(awaiting.reason) : "";
   const unread = value.hasUnread === false ? 0 : typeof value.unreadCount === "number" ? value.unreadCount : 0;
   return {
     id,
@@ -56,6 +73,9 @@ export function asAgentRow(value: unknown): Agent | null {
     isGroup,
     ...(isRunning !== undefined ? { isRunning } : {}),
     ...(isComposingMessage !== undefined ? { isComposingMessage } : {}),
+    ...(isRunningTurn !== undefined ? { isRunningTurn } : {}),
+    ...(currentActivity ? { currentActivity } : {}),
+    ...(awaitingReason ? { awaitingReason } : {}),
     ...(memberIds.length > 0 ? { memberIds } : {}),
     ...(members.length > 0 ? { members } : {}),
   };

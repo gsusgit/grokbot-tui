@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { Agent, ChatTurn, HostClient } from "../client/types.js";
 import { HostClientError } from "../client/types.js";
 import { errorMessage } from "../redact.js";
-import { DEFAULT_ROSTER_POLL_MS, isTranscriptPollBusy, nextUnchangedPollTicks, transcriptPollDelayMs } from "../timing.js";
+import { ROSTER_LIVE_POLL_MS } from "./presence.js";
+import { isTranscriptPollBusy, nextUnchangedPollTicks, transcriptPollDelayMs } from "../timing.js";
 import {
   composeInnerHeight,
   FOOTER_HINT,
@@ -22,7 +23,6 @@ import {
   chromeRows,
   HEADER_ROWS,
   COMPOSE_PAD_Y,
-  ANSWERING_INDICATOR_ROWS,
   innerWidth,
   isFullPictureRun,
   TRANSCRIPT_JUSTIFY,
@@ -57,7 +57,17 @@ import {
 import { isCtrlKey } from "./keys.js";
 import { cursorCellStyle, useCursorBlink } from "./cursorBlink.js";
 import { insertPastedImagePath, readClipboardPaste } from "./clipboard.js";
-import { answeringIndicator, answeringMemberNames, busyNamesSignature, memberListLabel } from "./roster.js";
+import { answeringMemberNames, memberListLabel } from "./roster.js";
+import {
+  ACTIVITY_LINE_ROWS,
+  activityLineRows,
+  chatPresence,
+  cornerStatus,
+  cornerToneColor,
+  WORKING_SPINNER_MS,
+  workingSpinnerFrame,
+  type ChatPresence,
+} from "./presence.js";
 import {
   DEFAULT_POLL_MS,
   imageHydrateKey,
@@ -105,19 +115,6 @@ function printableChunk(input: string): string {
     if (ch === "\n" || ch >= " ") out += ch;
   }
   return out;
-}
-
-function headerStatus(status: Status, isGroup = false, answering = false): string {
-  switch (status.kind) {
-    case "loading":
-      return "loading";
-    case "sending":
-      return isGroup ? "sent" : "waiting";
-    case "error":
-      return "error";
-    default:
-      return answering ? "answering" : "idle";
-  }
 }
 
 function termSize(columns: number, rows: number): { width: number; height: number } {
@@ -262,9 +259,8 @@ export function Chat({
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [scrollOffset, setScrollOffset] = useState(0);
   const [liveRoster, setLiveRoster] = useState(roster);
-  const [answeringLine, setAnsweringLine] = useState<string | null>(() =>
-    answeringIndicator(answeringMemberNames(agent, roster, [])),
-  );
+  const [presence, setPresence] = useState<ChatPresence>(() => chatPresence(agent, roster, []));
+  const [spinnerTick, setSpinnerTick] = useState(0);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionDismissed, setMentionDismissed] = useState(false);
   const [pollReady, setPollReady] = useState(false);
@@ -283,7 +279,8 @@ export function Chat({
   turnsRef.current = turns;
   const liveRosterRef = useRef(liveRoster);
   liveRosterRef.current = liveRoster;
-  const busySigRef = useRef(busyNamesSignature(answeringMemberNames(agent, roster, [])));
+  const presenceRef = useRef(presence);
+  presenceRef.current = presence;
   const agentId = agent.id;
   const liveAgent = liveRoster.find((row) => row.id === agentId) ?? agent;
   const displayName = liveAgent.name.trim() || "agent";
@@ -321,13 +318,13 @@ export function Chat({
   const composeLaid = layoutCompose(draft.text, draft.caret, composeWidth);
   const composeInner = composeInnerHeight(composeLaid.lines.length);
   const composeView = visibleComposeWindow(composeLaid.lines, composeLaid.line, composeInner);
-  const transcriptH = Math.max(1, height - chromeRows(composeInner));
-  const padBottom = transcriptPadBottom(answeringLine != null);
+  const activityRows = activityLineRows(presence);
+  const transcriptH = Math.max(1, height - chromeRows(composeInner, activityRows));
+  const padBottom = transcriptPadBottom(false);
   const lineBudget = Math.max(
     1,
-    transcriptInnerHeight(height, composeInner, padBottom) -
+    transcriptInnerHeight(height, composeInner, padBottom, activityRows) -
       (status.kind === "error" ? 1 : 0) -
-      (answeringLine ? ANSWERING_INDICATOR_ROWS : 0) -
       (menuOpen ? Math.min(mentionMatches.length, MAX_VISIBLE_MENTIONS) : 0),
   );
   // Detected once: foot/tmux without Kitty graphics gets a one-line image label, not a blank reserved block.
@@ -339,12 +336,12 @@ export function Chat({
   const rowCount = allRows.length;
   const prevRowCountRef = useRef(rowCount);
 
-  const syncAnsweringLine = useCallback((focus: Agent, nextRoster: Agent[], nextTurns: ChatTurn[]) => {
-    const names = answeringMemberNames(focus, nextRoster, nextTurns);
-    const sig = busyNamesSignature(names);
-    if (sig === busySigRef.current) return;
-    busySigRef.current = sig;
-    setAnsweringLine(answeringIndicator(names));
+  const syncPresence = useCallback((focus: Agent, nextRoster: Agent[], nextTurns: ChatTurn[]) => {
+    const next = chatPresence(focus, nextRoster, nextTurns);
+    const prev = presenceRef.current;
+    if (next.kind === prev.kind && (next.kind === "idle" || next.text === (prev as { text: string }).text)) return;
+    presenceRef.current = next;
+    setPresence(next);
   }, []);
 
   const hydrateGenRef = useRef(0);
@@ -426,12 +423,12 @@ export function Chat({
 
   useEffect(() => {
     setLiveRoster(roster);
-    syncAnsweringLine(agent, roster, turnsRef.current);
-  }, [agent, roster, syncAnsweringLine]);
+    syncPresence(agent, roster, turnsRef.current);
+  }, [agent, roster, syncPresence]);
 
   useEffect(() => {
-    syncAnsweringLine(liveAgent, liveRoster, turns);
-  }, [liveAgent, liveRoster, syncAnsweringLine, turns]);
+    syncPresence(liveAgent, liveRoster, turns);
+  }, [liveAgent, liveRoster, syncPresence, turns]);
 
   useEffect(() => {
     setMentionDismissed(false);
@@ -480,7 +477,8 @@ export function Chat({
         }
         const answering =
           answeringMemberNames(agentRef.current, liveRosterRef.current, paceTurns).length > 0;
-        const busy = isTranscriptPollBusy(statusRef.current.kind, answering);
+        const busy =
+          isTranscriptPollBusy(statusRef.current.kind, answering) || presenceRef.current.kind !== "idle";
         unchangedTicks = nextUnchangedPollTicks({
           unchangedTicks,
           transcriptFetched: snapshot.transcriptFetched,
@@ -516,7 +514,7 @@ export function Chat({
     let cancelled = false;
     const applyRoster = (nextRoster: Agent[]) => {
       setLiveRoster(nextRoster);
-      syncAnsweringLine(agentRef.current, nextRoster, turnsRef.current);
+      syncPresence(agentRef.current, nextRoster, turnsRef.current);
       onRoster?.(nextRoster);
     };
     const loop = async (): Promise<void> => {
@@ -527,7 +525,7 @@ export function Chat({
           applyRoster(rosterSnap.roster);
         }
         try {
-          await delay(DEFAULT_ROSTER_POLL_MS);
+          await delay(ROSTER_LIVE_POLL_MS);
         } catch {
           return;
         }
@@ -537,7 +535,7 @@ export function Chat({
     return () => {
       cancelled = true;
     };
-  }, [client, onRoster, pollReady, syncAnsweringLine]);
+  }, [client, onRoster, pollReady, syncPresence]);
 
   const runCommand = useCallback(
     async (command: ChatCommand) => {
@@ -589,7 +587,7 @@ export function Chat({
       setDraft(EMPTY_DRAFT);
       setScrollOffset(0);
       setStatus({ kind: "idle" });
-      syncAnsweringLine(agentRef.current, liveRoster, turnsRef.current);
+      syncPresence(agentRef.current, liveRosterRef.current, turnsRef.current);
       pollDelayAbortRef.current?.abort();
 
       try {
@@ -606,7 +604,7 @@ export function Chat({
         setStatus({ kind: "error", message });
       }
     },
-    [agent.name, agentId, client, isGroup, liveRoster, runCommand, syncAnsweringLine, timeoutMs],
+    [agent.name, agentId, client, isGroup, liveRoster, runCommand, syncPresence, timeoutMs],
   );
 
   const page = Math.max(1, Math.floor(lineBudget / 2));
@@ -721,17 +719,33 @@ export function Chat({
     if (chunk) setDraft((value) => insertAt(value.text, value.caret, chunk));
   });
 
+  // Transcript heuristics expire by age (60s), so re-check presence on a slow tick too.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      syncPresence(agentRef.current, liveRosterRef.current, turnsRef.current);
+    }, 5_000);
+    return () => clearInterval(timer);
+  }, [syncPresence]);
+
+  const working = presence.kind === "working";
+  useEffect(() => {
+    if (!working) return;
+    const timer = setInterval(() => setSpinnerTick((tick) => tick + 1), WORKING_SPINNER_MS);
+    return () => clearInterval(timer);
+  }, [working]);
+
   const view = useMemo(
     () => visibleTranscript(allRows, lineBudget, scrollOffset),
     [allRows, lineBudget, scrollOffset],
   );
   const canType = status.kind !== "sending" && status.kind !== "loading";
   const busy = status.kind === "sending";
-  answeringRef.current = answeringLine != null;
+  answeringRef.current = presence.kind !== "idle";
   const composePlaceholder = draft.text.length === 0 ? (busy ? "Waiting…" : "Type a message…") : null;
   const cursorOn = useCursorBlink(canType, draft.text, draft.caret);
   const cursorStyle = cursorCellStyle(canType, cursorOn);
-  const headerActive = status.kind !== "idle" || answeringLine != null;
+  const corner = cornerStatus(status.kind, presence, isGroup);
+  const cornerColor = cornerToneColor(corner.tone, userBlock.accent);
 
   return (
     <Box flexDirection="column" width={width} height={height} overflow="hidden">
@@ -749,10 +763,17 @@ export function Chat({
             ) : null}
           </Text>
           <Text>
-            <Text color={headerActive ? userBlock.accent : undefined} dimColor={!headerActive}>
+            <Text color={cornerColor} dimColor={corner.tone === "dim"} bold={corner.tone === "warning" || corner.tone === "danger"}>
               ●
             </Text>
-            <Text dimColor> {headerStatus(status, isGroup, answeringLine != null)}</Text>
+            <Text
+              color={cornerColor}
+              dimColor={corner.tone === "dim"}
+              bold={corner.tone === "warning" || corner.tone === "danger"}
+            >
+              {" "}
+              {corner.label}
+            </Text>
           </Text>
         </Box>
         <Text dimColor wrap="truncate">
@@ -786,16 +807,6 @@ export function Chat({
               {view.moreBelow ? <Text dimColor>···</Text> : null}
             </>
           )}
-          {answeringLine ? (
-            <>
-              <Text> </Text>
-              <Text wrap="truncate">
-                <Text color={userBlock.accent}>● </Text>
-                <Text dimColor>{answeringLine}</Text>
-              </Text>
-              <Text> </Text>
-            </>
-          ) : null}
           {menuOpen
             ? mentionShown.map((name) => {
                 const selected = name === mentionMatches[mentionIndex];
@@ -825,6 +836,23 @@ export function Chat({
         )}
       </Box>
       </Box>
+
+      {presence.kind !== "idle" ? (
+        <Box height={ACTIVITY_LINE_ROWS} paddingX={1} overflow="hidden" flexShrink={0}>
+          <Text wrap="truncate">
+            {presence.kind === "needs-you" ? (
+              <Text color="red" bold>
+                ● {presence.text}
+              </Text>
+            ) : (
+              <>
+                <Text color="yellow">{workingSpinnerFrame(spinnerTick)} </Text>
+                <Text color="yellow">{presence.text}</Text>
+              </>
+            )}
+          </Text>
+        </Box>
+      ) : null}
 
       <Box
         flexDirection="column"

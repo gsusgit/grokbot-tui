@@ -1,5 +1,13 @@
 export type HostSource = "gateway" | "desktop" | "mock";
 
+/** Host roster `currentActivity` ({ kind: "thinking" } or { kind: "tool", tool, detail?, target? }). */
+export type AgentActivity = {
+  kind: string;
+  tool?: string;
+  detail?: string;
+  target?: string;
+};
+
 export type AgentMember = {
   id: string;
   name: string;
@@ -13,6 +21,12 @@ export type Agent = {
   isRunning?: boolean;
   /** Host `isComposingMessage` — treated as busy the same way as isRunning. */
   isComposingMessage?: boolean;
+  /** Host `isRunningTurn` — the bot's own turn is running (background work can set isRunning alone). */
+  isRunningTurn?: boolean;
+  /** Host `currentActivity`: what the bot is doing right now (e.g. SetStatus detail). */
+  currentActivity?: AgentActivity;
+  /** Host `awaitingUserResponse.reason` — short text of what the bot waits on. */
+  awaitingReason?: string;
   /** Host `memberIds` / `memberAgentIds`. Empty for 1:1 bots. */
   memberIds?: string[];
   /** Names from host `remoteMembers` or resolved against the bot roster. */
