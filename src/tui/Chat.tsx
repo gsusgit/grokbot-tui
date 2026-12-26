@@ -157,13 +157,8 @@ function composeLineIsFirst(
 
 
 /** Empty padded row of the prompt block, fully painted with the theme background. */
-function ComposeBlockRow({ background, accent, width }: { background: string; accent: string; width: number }) {
-  return (
-    <Text wrap="truncate">
-      <Text color={accent} backgroundColor={background}>┃</Text>
-      <Text backgroundColor={background}>{" ".repeat(Math.max(0, width - 1))}</Text>
-    </Text>
-  );
+function ComposeBlockRow({ background, width }: { background: string; width: number }) {
+  return <Text backgroundColor={background} wrap="truncate">{" ".repeat(Math.max(0, width))}</Text>;
 }
 
 function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserBlock): ReactNode[] {
@@ -320,8 +315,8 @@ export function Chat({
   const inner = innerWidth(width, 1, 0);
   // Re-read (cached by mtime) each render so a theme switch applies without restarting.
   const userBlock = loadUserBlockTheme();
-  // Prompt block: accent bar (1) + padding (2) + "❯ " (2).
-  const composeWidth = Math.max(4, width - 5);
+  // Prompt block: left padding (2) + "❯ " (2), no left bar.
+  const composeWidth = Math.max(4, width - 4);
   const composeLaid = layoutCompose(draft.text, draft.caret, composeWidth);
   const composeInner = composeInnerHeight(composeLaid.lines.length);
   const composeView = visibleComposeWindow(composeLaid.lines, composeLaid.line, composeInner);
@@ -797,18 +792,17 @@ export function Chat({
       </Box>
 
       <Box flexDirection="column" height={composeInner + 2 * COMPOSE_PAD_Y} overflow="hidden" flexShrink={0}>
-        <ComposeBlockRow background={userBlock.background} accent={userBlock.accent} width={width} />
+        <ComposeBlockRow background={userBlock.background} width={width} />
         {composeView.lines.map((line, i) => {
           const onCaret = i === composeView.line;
           const mark = composeLineIsFirst(composeView, composeLaid, i) ? "❯ " : "  ";
           const bg = userBlock.background;
           if (!onCaret) {
             const body = line.length === 0 ? "" : line;
-            const used = 1 + 1 + 2 + body.length;
+            const used = 2 + 2 + body.length;
             return (
               <Text key={`c-D{i}`} wrap="truncate">
-                <Text color={userBlock.accent} backgroundColor={bg}>┃</Text>
-                <Text backgroundColor={bg}> </Text>
+                <Text backgroundColor={bg}>{"  "}</Text>
                 <Text color={userBlock.accent} backgroundColor={bg}>{mark}</Text>
                 <Text backgroundColor={bg}>{body}</Text>
                 <Text backgroundColor={bg}>{" ".repeat(Math.max(0, width - used))}</Text>
@@ -817,11 +811,10 @@ export function Chat({
           }
           const cell = splitLineAtCaret(line, composeLaid.col);
           const placeholder = composePlaceholder ?? "";
-          const used = 1 + 1 + 2 + cell.before.length + 1 + cell.after.length + placeholder.length;
+          const used = 2 + 2 + cell.before.length + 1 + cell.after.length + placeholder.length;
           return (
             <Text key={`c-D{i}`} wrap="truncate">
-              <Text color={userBlock.accent} backgroundColor={bg}>┃</Text>
-              <Text backgroundColor={bg}> </Text>
+              <Text backgroundColor={bg}>{"  "}</Text>
               <Text color={userBlock.accent} backgroundColor={bg}>{mark}</Text>
               <Text backgroundColor={bg}>{cell.before}</Text>
               {canType ? <Text inverse>{cell.cell}</Text> : <Text dimColor backgroundColor={bg}>{cell.cell}</Text>}
@@ -831,7 +824,7 @@ export function Chat({
             </Text>
           );
         })}
-        <ComposeBlockRow background={userBlock.background} accent={userBlock.accent} width={width} />
+        <ComposeBlockRow background={userBlock.background} width={width} />
       </Box>
 
       <Box height={1} overflow="hidden" paddingX={1}>
