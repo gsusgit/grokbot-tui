@@ -54,6 +54,7 @@ import {
   wrapMentionIndex,
 } from "./mentions.js";
 import { isCtrlKey } from "./keys.js";
+import { insertPastedImagePath, readClipboardPaste } from "./clipboard.js";
 import { answeringIndicator, answeringMemberNames, busyNamesSignature, memberListLabel } from "./roster.js";
 import {
   DEFAULT_POLL_MS,
@@ -85,6 +86,16 @@ type Draft = { text: string; caret: number };
 const EMPTY_DRAFT: Draft = { text: "", caret: 0 };
 
 /** Ink 7 has no TextInput that can share alt-screen + a mention overlay; own the caret. */
+
+
+/** Ctrl+V, Alt+V, raw \x16 / ESC v, and CSI-u forms of those chords. */
+function isClipboardPasteShortcut(input: string, key: { ctrl?: boolean; meta?: boolean }): boolean {
+  if (isCtrlKey(input, key, "v") || input === "\x16") return true;
+  if (input === "\x1bv" || input === "\x1bV") return true;
+  if (key.meta && !key.ctrl && (input === "v" || input === "V")) return true;
+  if (/(?:\x1b)?\[118;3(?::\d+)?u$/.test(input)) return true;
+  return false;
+}
 
 function printableChunk(input: string): string {
   let out = "";
@@ -681,6 +692,19 @@ export function Chat({
       } else {
         setScrollOffset(0);
       }
+      return;
+    }
+    if (isClipboardPasteShortcut(input, key)) {
+      if (current.kind === "loading") return;
+      void readClipboardPaste()
+        .then((clip) => {
+          if (clip.kind === "image") {
+            setDraft((value) => insertPastedImagePath(value.text, value.caret, clip.path));
+          } else if (clip.kind === "text") {
+            setDraft((value) => insertAt(value.text, value.caret, clip.text));
+          }
+        })
+        .catch(() => undefined);
       return;
     }
     const cmd = handleComposeKey(key, draftRef.current, inner, input);
