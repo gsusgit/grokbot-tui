@@ -569,10 +569,10 @@ test("user turns are wrapped in background pad rows and wrap inside the horizont
   assert.ok(narrow.filter((row) => row.kind === "body").every((row) => row.text.length <= 12 - USER_BLOCK_PAD_X * 2));
 });
 
-test("chromeRows counts the 2-row header, the bordered prompt box, the gap, and the footer", () => {
+test("chromeRows counts the 2-row header, the borderless prompt block, the gap, and the footer", () => {
   assert.equal(HEADER_ROWS, 2);
-  assert.equal(chromeRows(1), 2 + (1 + 2 + 2) + 1 + 1);
-  assert.equal(chromeRows(4), 2 + (4 + 2 + 2) + 1 + 1);
+  assert.equal(chromeRows(1), 2 + (1 + 2) + 1 + 1);
+  assert.equal(chromeRows(4), 2 + (4 + 2) + 1 + 1);
   assert.equal(ANSWERING_INDICATOR_ROWS, 3);
   // header + transcript + prompt + footer fill the terminal exactly
   const rows = 24;

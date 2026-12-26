@@ -313,10 +313,11 @@ export function Chat({
   const inner = innerWidth(width, 1, 0);
   // Re-read (cached by mtime) each render so a theme switch applies without restarting.
   const userBlock = loadUserBlockTheme();
-  // Prompt box shares the transcript column: 1 col margin + 1 border + 1 inner pad, each side.
-  const composeWidth = Math.max(4, width - 6);
-  // Full interior between the prompt borders: text width + 1 pad column on each side.
-  const promptInnerWidth = composeWidth + 2;
+  // Prompt block shares the transcript column: 1 col margin + 2 cols inner pad (USER_BLOCK_PAD_X), each side,
+  // so the input text starts in the same column as user message text.
+  const composeWidth = Math.max(4, width - 2 - USER_BLOCK_PAD_X * 2);
+  // Full borderless block: text width + 2 pad columns on each side.
+  const promptBlockWidth = composeWidth + USER_BLOCK_PAD_X * 2;
   const composeLaid = layoutCompose(draft.text, draft.caret, composeWidth);
   const composeInner = composeInnerHeight(composeLaid.lines.length);
   const composeView = visibleComposeWindow(composeLaid.lines, composeLaid.line, composeInner);
@@ -830,64 +831,57 @@ export function Chat({
       <Box
         flexDirection="column"
         marginX={1}
-        width={promptInnerWidth + 2}
+        width={promptBlockWidth}
         paddingY={0}
         backgroundColor={userBlock.promptBackground}
-        height={composeInner + 2 * COMPOSE_PAD_Y + 2}
+        height={composeInner + 2 * COMPOSE_PAD_Y}
         overflow="hidden"
         flexShrink={0}
       >
-        {/* Square border drawn by hand so every border cell carries the prompt background. */}
-        <Text wrap="truncate" color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>
-          {`┌${"─".repeat(promptInnerWidth)}┐`}
-        </Text>
-        {/* 1 full padding row above the text, painted edge to edge. */}
+        {/* Borderless block: 1 full padding row above the text, painted edge to edge. */}
         <Text wrap="truncate" backgroundColor={userBlock.promptBackground}>
-          <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
-          <Text backgroundColor={userBlock.promptBackground}>{" ".repeat(promptInnerWidth)}</Text>
-          <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
+          {" ".repeat(promptBlockWidth)}
         </Text>
         {composeView.lines.map((line, i) => {
           const onCaret = i === composeView.line;
           const bg = userBlock.promptBackground;
+          const pad = " ".repeat(USER_BLOCK_PAD_X);
           if (!onCaret) {
             const shown = composeDisplayLine(line);
             return (
               <Text key={`c-${i}`} wrap="truncate" backgroundColor={bg}>
-                <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
-                <Text backgroundColor={bg}>{" "}</Text>
+                <Text backgroundColor={bg}>{pad}</Text>
                 <Text backgroundColor={bg}>{shown}</Text>
                 <Text backgroundColor={bg}>{" ".repeat(Math.max(0, composeWidth - shown.length))}</Text>
-                <Text backgroundColor={bg}>{" "}</Text>
-                <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
+                <Text backgroundColor={bg}>{pad}</Text>
               </Text>
             );
           }
           const cell = splitLineAtCaret(line, composeLaid.col);
           const placeholder = composePlaceholder ?? "";
-          const used = cell.before.length + cell.cell.length + cell.after.length + placeholder.length;
+          // 1 space between the cursor cell and the placeholder so they do not touch.
+          const placeholderGap = placeholder ? 1 : 0;
+          const used =
+            cell.before.length + cell.cell.length + cell.after.length + placeholder.length + placeholderGap;
           return (
             <Text key={`c-${i}`} wrap="truncate" backgroundColor={bg}>
-              <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
-              <Text backgroundColor={bg}> </Text>
+              <Text backgroundColor={bg}>{pad}</Text>
               <Text backgroundColor={bg}>{cell.before}</Text>
               {canType ? <Text inverse>{cell.cell}</Text> : <Text dimColor backgroundColor={bg}>{cell.cell}</Text>}
               <Text backgroundColor={bg}>{cell.after}</Text>
-              {placeholder ? <Text dimColor backgroundColor={bg}>{placeholder}</Text> : null}
+              {placeholder ? (
+                <Text dimColor backgroundColor={bg}>
+                  {" " + placeholder}
+                </Text>
+              ) : null}
               {used < composeWidth ? <Text backgroundColor={bg}>{" ".repeat(composeWidth - used)}</Text> : null}
-              <Text backgroundColor={bg}> </Text>
-              <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
+              <Text backgroundColor={bg}>{pad}</Text>
             </Text>
           );
         })}
         {/* 1 full padding row below the text, painted edge to edge. */}
         <Text wrap="truncate" backgroundColor={userBlock.promptBackground}>
-          <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
-          <Text backgroundColor={userBlock.promptBackground}>{" ".repeat(promptInnerWidth)}</Text>
-          <Text color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>│</Text>
-        </Text>
-        <Text wrap="truncate" color={userBlock.promptBorder} backgroundColor={userBlock.promptBackground}>
-          {`└${"─".repeat(promptInnerWidth)}┘`}
+          {" ".repeat(promptBlockWidth)}
         </Text>
       </Box>
 
