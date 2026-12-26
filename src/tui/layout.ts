@@ -6,7 +6,7 @@ import { hasStyling, renderMarkdown, type MdSpan } from "./markdown.js";
 export type TranscriptAlign = "start" | "end";
 
 export type TranscriptRow = {
-  kind: "speaker" | "quote" | "body" | "card" | "image" | "picture" | "empty";
+  kind: "speaker" | "quote" | "body" | "card" | "image" | "picture" | "empty" | "pad";
   text: string;
   role?: ChatTurn["role"];
   align: TranscriptAlign;
@@ -21,6 +21,9 @@ export type TranscriptRow = {
 export function turnAlign(_role: ChatTurn["role"]): TranscriptAlign {
   return "start";
 }
+
+/** Horizontal padding (columns) inside each side of a user message block. */
+export const USER_BLOCK_PAD_X = 2;
 
 /** Both user and assistant wrap to this fraction of the transcript pane. */
 export const MESSAGE_WRAP_RATIO = 0.9;
@@ -210,7 +213,11 @@ export function turnsToRows(
   for (let i = 0; i < visible.length; i++) {
     const turn = visible[i]!;
     const align = turnAlign(turn.role);
+    const isUser = turn.role === "user";
+    // User turns sit in a padded background block: 2 cols left + 2 cols right.
+    const turnWidth = isUser ? Math.max(1, Math.min(bodyWidth, paneWidth - USER_BLOCK_PAD_X * 2)) : bodyWidth;
     const pending: TranscriptRow[] = [];
+    if (isUser) pending.push({ kind: "pad", text: "", role: turn.role, align });
     if (ctx.isGroup === true && turn.role !== "user") {
       pending.push({
         kind: "speaker",
@@ -225,13 +232,13 @@ export function turnsToRows(
     const bodyText = `${extracted.text}${reactions}`;
     const images = mergeImages(turn.images ?? [], extracted.images);
     if (turn.quote) {
-      pending.push({ kind: "quote", text: `↪ ${turn.quote}`.slice(0, bodyWidth), role: turn.role, align });
+      pending.push({ kind: "quote", text: `↪ ${turn.quote}`.slice(0, turnWidth), role: turn.role, align });
     }
     if (bodyText.trim().length > 0) {
       // Cards stay verbatim: a path or command inside a card must stay visible as written.
       const lines: Array<{ text: string; spans?: MdSpan[] }> = turn.card
-        ? wrapCard(bodyText, bodyWidth).map((text) => ({ text }))
-        : renderMarkdown(bodyText, bodyWidth);
+        ? wrapCard(bodyText, turnWidth).map((text) => ({ text }))
+        : renderMarkdown(bodyText, turnWidth);
       const styled = !turn.card && hasStyling(lines as ReturnType<typeof renderMarkdown>);
       for (const line of lines) {
         pending.push({
@@ -269,6 +276,7 @@ export function turnsToRows(
         });
       }
     }
+    if (isUser) pending.push({ kind: "pad", text: "", role: turn.role, align });
     if (align === "end") {
       const padded = alignBlockEnd(
         pending.map((row) => row.text),
@@ -286,7 +294,8 @@ export function turnsToRows(
     }
     rows.push(...pending);
     const next = visible[i + 1];
-    const gap = gapAfterTurn(turn.role, next?.role, ctx.isGroup === true);
+    // Consecutive user turns have no gap; keep one plain row so their blocks stay separate.
+    const gap = next?.role === "user" && turn.role === "user" ? 1 : gapAfterTurn(turn.role, next?.role, ctx.isGroup === true);
     for (let g = 0; g < gap; g++) {
       rows.push({ kind: "empty", text: "", role: turn.role, align });
     }

@@ -31,6 +31,7 @@ import {
 } from "./layout.js";
 import { IMAGE_CELL_ROWS, imagePlaceholder } from "./images.js";
 import { loadUserBlockTheme } from "./theme.js";
+import { USER_BLOCK_PAD_X } from "./layout.js";
 import { Picture } from "./Picture.js";
 import {
   consumeMouseInput,
@@ -120,20 +121,22 @@ function clippedPictureLabel(row: TranscriptRow, firstVisible: boolean): string 
 type UserBlock = { background: string; accent: string };
 
 /**
- * User turns get a soft full-width background block from the Omarchy theme.
- * Bot turns stay plain on the terminal background, with no sender bar.
+ * User turns render as an OpenCode-style background block: no left bar,
+ * 2 columns of padding on each side, painted with the Omarchy theme color.
+ * Bot turns stay plain on the terminal background.
  */
 function withUserBlock(row: TranscriptRow, node: ReactNode, key: string, theme: UserBlock): ReactNode {
   if (row.role !== "user" || row.kind === "empty") return node;
   return (
     <Box key={key} flexDirection="row" width="100%" flexShrink={0} backgroundColor={theme.background}>
-      <Box width={1} flexShrink={0}>
-        <Text color={theme.accent} backgroundColor={theme.background}>
-          ▎
-        </Text>
+      <Box width={USER_BLOCK_PAD_X} flexShrink={0}>
+        <Text backgroundColor={theme.background}>{" ".repeat(USER_BLOCK_PAD_X)}</Text>
       </Box>
       <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">
         {node}
+      </Box>
+      <Box width={USER_BLOCK_PAD_X} flexShrink={0}>
+        <Text backgroundColor={theme.background}>{" ".repeat(USER_BLOCK_PAD_X)}</Text>
       </Box>
     </Box>
   );
@@ -152,7 +155,7 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
     const isUser = row.role === "user";
     const bg = isUser && row.kind !== "empty" ? theme.background : undefined;
     if (row.kind === "picture" && isFullPictureRun(rows, i)) {
-      push(<Picture key={row.pictureId ?? `pic-${i}`} row={row} inner={isUser ? inner - 1 : inner} backgroundColor={bg} />, row);
+      push(<Picture key={row.pictureId ?? `pic-${i}`} row={row} inner={isUser ? Math.max(1, inner - USER_BLOCK_PAD_X * 2) : inner} backgroundColor={bg} />, row);
       i += IMAGE_CELL_ROWS - 1;
       continue;
     }
@@ -168,6 +171,10 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
     }
     if (row.kind === "empty") {
       push(<Text key={`e-${i}`}> </Text>, row);
+      continue;
+    }
+    if (row.kind === "pad") {
+      push(<Text key={`pad-${i}`} backgroundColor={bg}> </Text>, row);
       continue;
     }
     if (row.kind === "body" && row.spans && row.spans.length > 0) {

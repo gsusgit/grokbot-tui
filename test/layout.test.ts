@@ -15,6 +15,7 @@ import {
   TRANSCRIPT_PAD_BOTTOM,
   transcriptInnerHeight,
   transcriptPadBottom,
+  USER_BLOCK_PAD_X,
   turnsToRows,
   visibleTranscript,
   wrapLine,
@@ -316,7 +317,7 @@ test("layout has no bubble chrome on turns; 1:1 uses two empties, rooms one", ()
   );
   assert.deepEqual(
     oneToOne.map((row) => row.kind),
-    ["body", "empty", "empty", "body"],
+    ["pad", "body", "pad", "empty", "empty", "body"],
   );
 
   const room = turnsToRows(
@@ -333,7 +334,7 @@ test("layout has no bubble chrome on turns; 1:1 uses two empties, rooms one", ()
   );
   assert.deepEqual(
     room.map((row) => row.kind),
-    ["body", "empty", "speaker", "body"],
+    ["pad", "body", "pad", "empty", "speaker", "body"],
   );
 });
 
@@ -369,7 +370,7 @@ test("long user and assistant lines wrap at 90% of the pane; short user starts a
   assert.equal(firstContentCol(hi.text), 0);
 });
 
-test("consecutive assistant turns have one blank; consecutive user none; user↔assistant two in 1:1", () => {
+test("consecutive assistant turns have one blank; consecutive user blocks one plain row; user↔assistant two in 1:1", () => {
   const twoBots = turnsToRows(
     [
       { id: "1", role: "assistant", speaker: "Dev", text: "first" },
@@ -393,7 +394,7 @@ test("consecutive assistant turns have one blank; consecutive user none; user↔
   );
   assert.deepEqual(
     twoUsers.map((row) => row.kind),
-    ["body", "body"],
+    ["pad", "body", "pad", "empty", "pad", "body", "pad"],
   );
 
   const userThenBot = turnsToRows(
@@ -406,7 +407,7 @@ test("consecutive assistant turns have one blank; consecutive user none; user↔
   );
   assert.deepEqual(
     userThenBot.map((row) => row.kind),
-    ["body", "empty", "empty", "body"],
+    ["pad", "body", "pad", "empty", "empty", "body"],
   );
 
   const roomSameSide = turnsToRows(
@@ -531,4 +532,34 @@ test("speakerColor is stable per name and differs across common members", () => 
   assert.ok(SPEAKER_COLORS.includes(speakerColor("Dev")));
   assert.ok(SPEAKER_COLORS.includes(speakerColor("Chief of Staff")));
   assert.notEqual(speakerColor("Dev"), speakerColor("Chief of Staff"));
+});
+
+test("user turns are wrapped in background pad rows and wrap inside the horizontal padding", () => {
+  const pane = 40;
+  const rows = turnsToRows(
+    [
+      { id: "1", role: "user", speaker: "you", text: "hola" },
+      { id: "2", role: "assistant", speaker: "Dev", text: "buenas" },
+    ],
+    pane,
+    "Dev",
+  );
+  assert.deepEqual(
+    rows.map((row) => row.kind),
+    ["pad", "body", "pad", "empty", "empty", "body"],
+  );
+  assert.ok(rows.filter((row) => row.kind === "pad").every((row) => row.role === "user"));
+  assert.equal(rows.some((row) => row.text.includes("▎")), false);
+
+  const long = "palabra ".repeat(30).trim();
+  const wrapped = turnsToRows([{ id: "3", role: "user", speaker: "you", text: long }], pane, "Dev");
+  const bodies = wrapped.filter((row) => row.kind === "body");
+  assert.ok(bodies.length > 1);
+  assert.ok(
+    bodies.every((row) => row.text.length <= pane - USER_BLOCK_PAD_X * 2),
+    "user text leaves room for padding on both sides of the block",
+  );
+
+  const narrow = turnsToRows([{ id: "4", role: "user", speaker: "you", text: long }], 12, "Dev");
+  assert.ok(narrow.filter((row) => row.kind === "body").every((row) => row.text.length <= 12 - USER_BLOCK_PAD_X * 2));
 });
