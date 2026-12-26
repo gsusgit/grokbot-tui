@@ -29,6 +29,7 @@ import {
   transcriptPadBottom,
   turnsToRows,
   visibleTranscript,
+  scrollbarCells,
   speakerColor,
   type TranscriptRow,
 } from "./layout.js";
@@ -757,12 +758,17 @@ export function Chat({
         </Text>
       </Box>
 
+      {/* Right margin column holds the scrollbar, so the transcript keeps its width. */}
+      <Box flexDirection="row" height={transcriptH} overflow="hidden">
       <Box
         flexDirection="column"
         justifyContent={TRANSCRIPT_JUSTIFY}
-        paddingX={1}
+        paddingLeft={1}
+        paddingRight={0}
         paddingBottom={padBottom}
         height={transcriptH}
+        flexGrow={1}
+        flexShrink={1}
         overflow="hidden"
       >
         <Box flexDirection="column" flexShrink={0}>
@@ -801,11 +807,26 @@ export function Chat({
             : null}
         </Box>
       </Box>
+      <Box flexDirection="column" width={1} flexShrink={0} height={transcriptH} overflow="hidden">
+        {scrollbarCells(rowCount, lineBudget, view.offset, transcriptH).map((cell, i) =>
+          cell === "thumb" ? (
+            <Text key={`sb-${i}`} color={userBlock.promptBorder}>
+              ┃
+            </Text>
+          ) : cell === "track" ? (
+            <Text key={`sb-${i}`} color={userBlock.promptBorder} dimColor>
+              │
+            </Text>
+          ) : (
+            <Text key={`sb-${i}`}> </Text>
+          ),
+        )}
+      </Box>
+      </Box>
 
       <Box
         flexDirection="column"
         marginX={1}
-        paddingX={1}
         paddingY={0}
         borderStyle="single"
         borderColor={userBlock.promptBorder}
@@ -821,8 +842,10 @@ export function Chat({
             const shown = composeDisplayLine(line);
             return (
               <Text key={`c-${i}`} wrap="truncate" backgroundColor={bg}>
+                {" "}
                 {shown}
                 {" ".repeat(Math.max(0, composeWidth - shown.length))}
+                {" "}
               </Text>
             );
           }
@@ -831,11 +854,13 @@ export function Chat({
           const used = cell.before.length + cell.cell.length + cell.after.length + placeholder.length;
           return (
             <Text key={`c-${i}`} wrap="truncate" backgroundColor={bg}>
+              <Text backgroundColor={bg}> </Text>
               <Text backgroundColor={bg}>{cell.before}</Text>
               {canType ? <Text inverse>{cell.cell}</Text> : <Text dimColor backgroundColor={bg}>{cell.cell}</Text>}
               <Text backgroundColor={bg}>{cell.after}</Text>
               {placeholder ? <Text dimColor backgroundColor={bg}>{placeholder}</Text> : null}
               {used < composeWidth ? <Text backgroundColor={bg}>{" ".repeat(composeWidth - used)}</Text> : null}
+              <Text backgroundColor={bg}> </Text>
             </Text>
           );
         })}
