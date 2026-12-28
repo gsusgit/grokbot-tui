@@ -201,6 +201,14 @@ export function App({ config, token, mock }: Props) {
     void boot();
   }, [boot]);
 
+  const handleRoster = useCallback(
+    (next: Agent[]) => {
+      if (client) rosterForLobby(client, next);
+      setAgents(next);
+    },
+    [client],
+  );
+
   const refreshRoster = useCallback(async () => {
     if (!client) {
       await boot();
@@ -239,10 +247,7 @@ export function App({ config, token, mock }: Props) {
       roster={agents}
       timeoutMs={config.waitTimeoutMs}
       pollMs={config.pollIntervalMs}
-      onRoster={(next) => {
-        rosterForLobby(client, next);
-        setAgents(next);
-      }}
+      onRoster={handleRoster}
       onSwitch={() => setScreen({ name: "picker" })}
     />
   );

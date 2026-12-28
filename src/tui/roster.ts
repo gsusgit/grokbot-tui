@@ -196,3 +196,54 @@ export function answeringMemberNames(
   if (pending.length > 0) return pending;
   return workingMemberNames(turns, focus, roster, nowMs);
 }
+
+function sameActivity(a: Agent["currentActivity"], b: Agent["currentActivity"]): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.kind === b.kind && a.tool === b.tool && a.detail === b.detail && a.target === b.target;
+}
+
+function sameList(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((value, i) => value === b[i]);
+}
+
+function sameMembers(a: Agent["members"], b: Agent["members"]): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((member, i) => member.id === b[i]!.id && member.name === b[i]!.name);
+}
+
+function sameAgentRow(a: Agent, b: Agent): boolean {
+  return (
+    a.id === b.id &&
+    a.name === b.name &&
+    a.title === b.title &&
+    a.isGroup === b.isGroup &&
+    a.isRunning === b.isRunning &&
+    a.isComposingMessage === b.isComposingMessage &&
+    a.isRunningTurn === b.isRunningTurn &&
+    a.awaitingUser === b.awaitingUser &&
+    a.awaitingReason === b.awaitingReason &&
+    a.unreadCount === b.unreadCount &&
+    a.lastMessageId === b.lastMessageId &&
+    a.newestEntryId === b.newestEntryId &&
+    a.lastActivityAtMs === b.lastActivityAtMs &&
+    sameActivity(a.currentActivity, b.currentActivity) &&
+    sameList(a.memberIds, b.memberIds) &&
+    sameMembers(a.members, b.members)
+  );
+}
+
+/**
+ * True when two roster snapshots carry the same rows and the same fields the
+ * chat and lobby render (names, running / activity / awaiting state, unread
+ * markers, members). Lets the live roster poll skip state updates that would
+ * only re-render the same screen.
+ */
+export function sameRoster(a: readonly Agent[], b: readonly Agent[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((row, i) => sameAgentRow(row, b[i]!));
+}

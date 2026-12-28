@@ -68,8 +68,50 @@ import { EXIT_CONFIRM_HINT } from "./exitConfirm.js";
 import { useExitConfirm } from "./useExitConfirm.js";
 import { activeQuestionAtBottom, moveQuestionFocus } from "./questionNav.js";
 import { cursorCellStyle, useCursorBlink } from "./cursorBlink.js";
+
+/**
+ * Prompt cursor cell. Owns the blink timer so each blink only re-renders this
+ * cell, not the whole chat and transcript.
+ */
+function BlinkingCursorCell({
+  active,
+  text,
+  caret,
+  cell,
+  background,
+}: {
+  active: boolean;
+  text: string;
+  caret: number;
+  cell: string;
+  background: string;
+}) {
+  const on = useCursorBlink(active, text, caret);
+  const style = cursorCellStyle(active, on);
+  if (style === "inverse") return <Text inverse>{cell}</Text>;
+  if (style === "plain") return <Text backgroundColor={background}>{cell}</Text>;
+  return (
+    <Text dimColor backgroundColor={background}>
+      {cell}
+    </Text>
+  );
+}
+
+/**
+ * Animated spinner glyph for the working line. Owns its 100 ms timer so the
+ * animation only re-renders this glyph, not the whole chat and transcript.
+ */
+function WorkingSpinner() {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTick((value) => value + 1), WORKING_SPINNER_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return <Text color="yellow">{workingSpinnerFrame(tick)} </Text>;
+}
+
 import { insertPastedImagePath, readClipboardPaste } from "./clipboard.js";
-import { answeringMemberNames, memberListLabel } from "./roster.js";
+import { answeringMemberNames, memberListLabel, sameRoster } from "./roster.js";
 import {
   activityLineRows,
   chatPresence,
@@ -294,7 +336,6 @@ export function Chat({
   const [scrollOffset, setScrollOffset] = useState(0);
   const [liveRoster, setLiveRoster] = useState(roster);
   const [presence, setPresence] = useState<ChatPresence>(() => chatPresence(agent, roster, []));
-  const [spinnerTick, setSpinnerTick] = useState(0);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionDismissed, setMentionDismissed] = useState(false);
   const [pollReady, setPollReady] = useState(false);
@@ -307,6 +348,9 @@ export function Chat({
   const abortRef = useRef<AbortController | null>(null);
   const localTurnSeqRef = useRef(0);
   const pollDelayAbortRef = useRef<AbortController | null>(null);
+  const rosterDelayAbortRef = useRef<AbortController | null>(null);
+  const onRosterRef = useRef(onRoster);
+  onRosterRef.current = onRoster;
   const transcriptRevisionRef = useRef(0);
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -666,9 +710,12 @@ export function Chat({
     if (!pollReady) return;
     let cancelled = false;
     const applyRoster = (nextRoster: Agent[]) => {
+      // An unchanged roster must not re-render the chat (or the parent) every poll.
+      if (sameRoster(liveRosterRef.current, nextRoster)) return;
+      liveRosterRef.current = nextRoster;
       setLiveRoster(nextRoster);
       syncPresence(agentRef.current, nextRoster, turnsRef.current);
-      onRoster?.(nextRoster);
+      onRosterRef.current?.(nextRoster);
     };
     const loop = async (): Promise<void> => {
       while (!cancelled) {
@@ -677,18 +724,24 @@ export function Chat({
         if (rosterSnap.rosterFetched && rosterSnap.roster) {
           applyRoster(rosterSnap.roster);
         }
+        const delayAbort = new AbortController();
+        rosterDelayAbortRef.current = delayAbort;
         try {
-          await delay(ROSTER_LIVE_POLL_MS);
+          await delay(ROSTER_LIVE_POLL_MS, undefined, { signal: delayAbort.signal });
         } catch {
           return;
+        } finally {
+          if (rosterDelayAbortRef.current === delayAbort) rosterDelayAbortRef.current = null;
         }
       }
     };
     void loop();
     return () => {
       cancelled = true;
+      rosterDelayAbortRef.current?.abort();
     };
-  }, [client, onRoster, pollReady, syncPresence]);
+    // onRoster is read through onRosterRef: a new callback identity must not restart the loop.
+  }, [client, pollReady, syncPresence]);
 
   const runCommand = useCallback(
     async (command: ChatCommand) => {
@@ -929,13 +982,6 @@ export function Chat({
     return () => clearInterval(timer);
   }, [syncPresence]);
 
-  const working = presence.kind === "working";
-  useEffect(() => {
-    if (!working) return;
-    const timer = setInterval(() => setSpinnerTick((tick) => tick + 1), WORKING_SPINNER_MS);
-    return () => clearInterval(timer);
-  }, [working]);
-
   const view = useMemo(
     () => visibleTranscript(allRows, lineBudget, scrollOffset),
     [allRows, lineBudget, scrollOffset],
@@ -943,8 +989,6 @@ export function Chat({
   const canType = status.kind !== "sending" && status.kind !== "loading";
   const busy = status.kind === "sending";
   const composePlaceholder = draft.text.length === 0 ? (busy ? "Waiting…" : "Type a message…") : null;
-  const cursorOn = useCursorBlink(canType, draft.text, draft.caret);
-  const cursorStyle = cursorCellStyle(canType, cursorOn);
   const corner = cornerStatus(status.kind, presence, isGroup);
   const cornerColor = cornerToneColor(corner.tone, userBlock.accent);
 
@@ -1055,7 +1099,7 @@ export function Chat({
               </Text>
             ) : (
               <>
-                <Text color="yellow">{workingSpinnerFrame(spinnerTick)} </Text>
+                <WorkingSpinner />
                 <Text color="yellow">{presence.text}</Text>
               </>
             )}
@@ -1102,15 +1146,7 @@ export function Chat({
             <Text key={`c-${i}`} wrap="truncate" backgroundColor={bg}>
               <Text backgroundColor={bg}>{pad}</Text>
               <Text backgroundColor={bg}>{cell.before}</Text>
-              {cursorStyle === "inverse" ? (
-                <Text inverse>{cell.cell}</Text>
-              ) : cursorStyle === "plain" ? (
-                <Text backgroundColor={bg}>{cell.cell}</Text>
-              ) : (
-                <Text dimColor backgroundColor={bg}>
-                  {cell.cell}
-                </Text>
-              )}
+              <BlinkingCursorCell active={canType} text={draft.text} caret={draft.caret} cell={cell.cell} background={bg} />
               <Text backgroundColor={bg}>{cell.after}</Text>
               {placeholder ? (
                 <Text dimColor backgroundColor={bg}>
