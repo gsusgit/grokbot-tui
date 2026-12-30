@@ -42,7 +42,7 @@ import {
   type TranscriptRow,
 } from "./layout.js";
 import { IMAGE_CELL_ROWS, imagePlaceholder, supportsKittyGraphics } from "./images.js";
-import { loadUserBlockTheme } from "./theme.js";
+import { loadUserBlockTheme, userSpanColor, type UserBlockTheme } from "./theme.js";
 import { USER_BLOCK_PAD_X } from "./layout.js";
 import { Picture } from "./Picture.js";
 import {
@@ -197,7 +197,7 @@ function clippedPictureLabel(row: TranscriptRow, firstVisible: boolean): string 
   return imagePlaceholder(row.image ?? {});
 }
 
-type UserBlock = { background: string; promptBackground: string; promptBorder: string; accent: string };
+type UserBlock = Pick<UserBlockTheme, "background" | "promptBackground" | "promptBorder" | "accent" | "foreground" | "sender" | "spanColors">;
 
 /**
  * User turns render as an OpenCode-style background block: no left bar,
@@ -242,7 +242,13 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
     if (row.kind === "picture") {
       const firstVisible = i === 0 || rows[i - 1]?.pictureId !== row.pictureId;
       push(
-        <Text key={`p-${row.pictureId ?? i}-${i}`} dimColor color="yellow" backgroundColor={bg} wrap="truncate">
+        <Text
+          key={`p-${row.pictureId ?? i}-${i}`}
+          dimColor={!(isUser && theme.foreground)}
+          color={isUser && theme.foreground ? userSpanColor(theme, "yellow") : "yellow"}
+          backgroundColor={bg}
+          wrap="truncate"
+        >
           {clippedPictureLabel(row, firstVisible)}
         </Text>,
         row,
@@ -261,7 +267,7 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
       push(
         <Text
           key={`md-${i}-${row.text.trimStart().slice(0, 16)}`}
-          color={isUser ? "cyan" : "white"}
+          color={isUser ? (theme.foreground ?? "cyan") : "white"}
           backgroundColor={bg}
           wrap="truncate"
         >
@@ -272,8 +278,8 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
               italic={span.italic}
               strikethrough={span.strike}
               underline={span.underline}
-              dimColor={span.dim}
-              color={span.color}
+              dimColor={isUser && theme.foreground ? false : span.dim}
+              color={isUser ? userSpanColor(theme, span.color) : span.color}
               backgroundColor={bg}
             >
               {span.text}
@@ -286,7 +292,7 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
     }
     if (row.kind === "card" && row.focused) {
       push(
-        <Text key={`card-focus-${i}`} bold color={theme.accent} wrap="truncate">
+        <Text key={`card-focus-${i}`} bold color={isUser && theme.sender ? theme.sender : theme.accent} backgroundColor={isUser ? bg : undefined} wrap="truncate">
           {row.text}
         </Text>,
         row,
@@ -294,7 +300,9 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
       continue;
     }
     const color = isUser
-      ? "cyan"
+      ? row.kind === "speaker"
+        ? (theme.sender ?? "cyan")
+        : (theme.foreground ?? "cyan")
       : row.kind === "speaker"
         ? speakerColor(row.text)
         : row.kind === "image" || row.kind === "card"
@@ -304,7 +312,7 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
       <Text
         key={`${row.kind}-${i}-${row.text.trimStart().slice(0, 16)}`}
         bold={row.kind === "speaker"}
-        dimColor={row.kind === "image" || row.kind === "quote"}
+        dimColor={(row.kind === "image" || row.kind === "quote") && !(isUser && theme.foreground)}
         color={color}
         backgroundColor={bg}
         wrap="truncate"
@@ -1128,7 +1136,7 @@ export function Chat({
           if (!onCaret) {
             const shown = composeDisplayLine(line);
             return (
-              <Text key={`c-${i}`} wrap="truncate" backgroundColor={bg}>
+              <Text key={`c-${i}`} wrap="truncate" color={userBlock.promptForeground} backgroundColor={bg}>
                 <Text backgroundColor={bg}>{pad}</Text>
                 <Text backgroundColor={bg}>{shown}</Text>
                 <Text backgroundColor={bg}>{" ".repeat(Math.max(0, composeWidth - shown.length))}</Text>
@@ -1143,7 +1151,7 @@ export function Chat({
           const used =
             cell.before.length + cell.cell.length + cell.after.length + placeholder.length + placeholderGap;
           return (
-            <Text key={`c-${i}`} wrap="truncate" backgroundColor={bg}>
+            <Text key={`c-${i}`} wrap="truncate" color={userBlock.promptForeground} backgroundColor={bg}>
               <Text backgroundColor={bg}>{pad}</Text>
               <Text backgroundColor={bg}>{cell.before}</Text>
               <BlinkingCursorCell active={canType} text={draft.text} caret={draft.caret} cell={cell.cell} background={bg} />

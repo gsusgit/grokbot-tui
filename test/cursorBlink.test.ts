@@ -7,11 +7,16 @@ import { render } from "ink";
 import { MockHostClient, ADA_ID } from "../src/client/mock.ts";
 import { Chat } from "../src/tui/Chat.tsx";
 import { CURSOR_BLINK_MS, cursorCellStyle } from "../src/tui/cursorBlink.ts";
+import { loadUserBlockTheme } from "../src/tui/theme.ts";
 
 // The shell may run tests with NO_COLOR=1; force colours so inverse/background codes are emitted.
 chalk.level = 3;
 
-const PROMPT_BG = "48;2;41;48;54m";
+// The prompt color follows the active Omarchy theme.
+const promptBackground = loadUserBlockTheme().promptBackground;
+const PROMPT_BG = promptBackground.startsWith("#")
+  ? "48;2;" + [1, 3, 5].map((i) => parseInt(promptBackground.slice(i, i + 2), 16)).join(";") + "m"
+  : "40m";
 
 function fakeStreams(columns = 60, rows = 24) {
   const frames: string[] = [];
