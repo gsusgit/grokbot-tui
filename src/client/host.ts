@@ -11,6 +11,7 @@ import {
 import { isNotFoundError, mapHostError } from "./errors.js";
 import { GatewayHttpError, gatewayPost, trimGatewayUrl, type GatewaySession } from "./http.js";
 import { rosterCacheKey } from "./rosterCache.js";
+import { loadSidebarSections } from "./sidebarSections.js";
 import {
   asAgentRow,
   assistantCount,
@@ -29,6 +30,7 @@ import {
   type HostSource,
   type CursorAccount,
   type SendPromptInput,
+  type SidebarSection,
   type SendResult,
 } from "./types.js";
 
@@ -37,6 +39,8 @@ export type HttpHostOptions = GatewaySession & {
   fetch?: typeof fetch;
   cursorAccount?: () => Promise<CursorAccount | null>;
   clientVersion?: () => string | undefined;
+  /** Use the saved desktop login to read sidebar sections. */
+  sidebarSections?: boolean;
   /** This session can send by itself, so try it when the backend rejects the login. */
   gatewaySendFallback?: boolean;
   /** Get a fresh box session when this one stops being accepted. */
@@ -88,6 +92,7 @@ export class HttpHostClient implements HostClient {
   readonly #cursorAccount?: () => Promise<CursorAccount | null>;
   readonly #clientVersion?: () => string | undefined;
   readonly #gatewaySendFallback: boolean;
+  readonly #sidebarSections: boolean;
   readonly #machineId = randomUUID();
   /** Coalesce concurrent listAgents calls — the gateway is slow and callers overlap. */
   #listAgentsInflight: Promise<Agent[]> | null = null;
@@ -110,6 +115,7 @@ export class HttpHostClient implements HostClient {
     this.#cursorAccount = options.cursorAccount;
     this.#clientVersion = options.clientVersion;
     this.#gatewaySendFallback = options.gatewaySendFallback === true;
+    this.#sidebarSections = options.sidebarSections === true;
   }
 
   #fetchImpl(): typeof fetch {
@@ -165,6 +171,15 @@ export class HttpHostClient implements HostClient {
     } catch (err) {
       throw mapSessionError(err, this.#session);
     }
+  }
+
+  async getSidebarSections(): Promise<SidebarSection[]> {
+    if (!this.#sidebarSections || !this.#cursorAccount) return [];
+    return loadSidebarSections({
+      loadAccount: this.#cursorAccount,
+      ...(this.#clientVersion ? { clientVersion: this.#clientVersion } : {}),
+      fetch: this.#fetchImpl(),
+    });
   }
 
   async getTranscript(

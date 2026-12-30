@@ -9,8 +9,8 @@ import {
   pruneReadMarks,
   saveReadMarks,
 } from "../client/readState.js";
-import { readRosterCache, writeRosterCache } from "../client/rosterCache.js";
-import { HostClientError, type Agent, type HostClient, type HostErrorKind } from "../client/types.js";
+import { readRosterCache, readRosterSectionsCache, writeRosterCache } from "../client/rosterCache.js";
+import { HostClientError, type Agent, type HostClient, type HostErrorKind, type SidebarSection } from "../client/types.js";
 import { errorMessage } from "../redact.js";
 import { Chat } from "./Chat.js";
 import { ErrorScreen } from "./ErrorScreen.js";
@@ -118,6 +118,7 @@ export function App({ config, token, mock }: Props) {
   const [screen, setScreen] = useState<Screen>({ name: "boot" });
   const [client, setClient] = useState<HostClient | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [sections, setSections] = useState<SidebarSection[]>([]);
   const [bootNote, setBootNote] = useState("Connecting to Grok Bot host…");
   const [rosterRefreshing, setRosterRefreshing] = useState(false);
   /** Monotonic generation so overlapping listAgents calls discard stale results. */
@@ -131,10 +132,19 @@ export function App({ config, token, mock }: Props) {
       const gen = ++rosterGenRef.current;
       if (options.showRefreshing) setRosterRefreshing(true);
       try {
-        const roster = await host.listAgents();
+        // Sections are fetched only when the lobby opens or is refreshed, never by chat polling.
+        const sectionsPromise = (async (): Promise<SidebarSection[]> => {
+          try {
+            return host.getSidebarSections ? await host.getSidebarSections() : [];
+          } catch {
+            return [];
+          }
+        })();
+        const [roster, nextSections] = await Promise.all([host.listAgents(), sectionsPromise]);
         rosterForLobby(host, roster);
         if (gen !== rosterGenRef.current) return;
-        if (host.rosterCacheKey) writeRosterCache(host.rosterCacheKey, roster);
+        if (host.rosterCacheKey) writeRosterCache(host.rosterCacheKey, roster, undefined, nextSections);
+        setSections(nextSections);
         if (options.openScreen) {
           openScreenForRoster(roster, config.defaultAgent, setAgents, setScreen);
         } else {
@@ -162,6 +172,7 @@ export function App({ config, token, mock }: Props) {
   const boot = useCallback(async () => {
     rosterGenRef.current += 1;
     setScreen({ name: "boot" });
+    setSections([]);
     setBootNote("Connecting to Grok Bot host…");
     setRosterRefreshing(false);
     try {
@@ -180,6 +191,7 @@ export function App({ config, token, mock }: Props) {
       // Warm lobby only: never open chat from cache; default agent waits on the gateway.
       if (!wantsDefault && cached !== undefined) {
         setAgents(cached);
+        setSections(cacheKey ? readRosterSectionsCache(cacheKey) : []);
         setScreen({ name: "picker" });
         void fetchRoster(next, { silent: true, openScreen: false, showRefreshing: true });
         return;
@@ -233,6 +245,7 @@ export function App({ config, token, mock }: Props) {
     return (
       <Picker
         agents={lobbyAgents(client, agents)}
+        sections={sections}
         refreshing={rosterRefreshing}
         onSelect={(agent) => setScreen({ name: "chat", agent })}
         onRefresh={() => void refreshRoster()}
@@ -248,7 +261,12 @@ export function App({ config, token, mock }: Props) {
       timeoutMs={config.waitTimeoutMs}
       pollMs={config.pollIntervalMs}
       onRoster={handleRoster}
-      onSwitch={() => setScreen({ name: "picker" })}
+      onSwitch={() => {
+        setScreen({ name: "picker" });
+        if (client.getSidebarSections) {
+          void fetchRoster(client, { silent: true, openScreen: false, showRefreshing: false });
+        }
+      }}
     />
   );
 }

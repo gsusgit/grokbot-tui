@@ -78,6 +78,8 @@ export function asAgentRow(value: unknown): Agent | null {
     ...(value.awaitingUserResponse ? { awaitingUser: true } : {}),
     ...(title ? { title } : {}),
     isGroup,
+    ...(typeof value.isHiddenFromSidebar === "boolean" ? { isHiddenFromSidebar: value.isHiddenFromSidebar } : {}),
+    ...(typeof value.isRemovedFromSidebar === "boolean" ? { isRemovedFromSidebar: value.isRemovedFromSidebar } : {}),
     ...(isRunning !== undefined ? { isRunning } : {}),
     ...(isComposingMessage !== undefined ? { isComposingMessage } : {}),
     ...(isRunningTurn !== undefined ? { isRunningTurn } : {}),

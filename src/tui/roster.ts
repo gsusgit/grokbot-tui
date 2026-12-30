@@ -1,5 +1,5 @@
 import { TOOL_WORKING_MAX_AGE_MS } from "../timing.js";
-import type { Agent, ChatTurn } from "../client/types.js";
+import type { Agent, ChatTurn, SidebarSection } from "../client/types.js";
 import { mentionNames } from "./mentions.js";
 
 /** Same window as tool markers — an unanswered user turn older than this is not "answering". */
@@ -25,26 +25,98 @@ export function agentBadge(agent: Agent): string {
   return agent.unreadCount ? `  (${agent.unreadCount} new)` : "";
 }
 
-/** Bots first, then rooms — the order the picker cursor walks. */
-export function pickerItems(agents: Agent[]): Agent[] {
-  const { bots, rooms } = splitRoster(agents);
-  return [...bots, ...rooms];
+type PickerGroup = { title: string; agents: Agent[] };
+
+/** Sections (or Bots), then channels, with hidden conversations always at the bottom. */
+function pickerGroups(agents: Agent[], sections: readonly SidebarSection[]): PickerGroup[] {
+  const hidden = agents.filter((agent) => agent.isHiddenFromSidebar === true);
+  const { bots, rooms } = splitRoster(agents.filter((agent) => agent.isHiddenFromSidebar !== true));
+  const groups: PickerGroup[] = [];
+
+  if (sections.some((section) => section.id !== "__agents__")) {
+    const byId = new Map(bots.map((bot) => [bot.id, bot]));
+    const named = new Map<string, Agent[]>();
+    const used = new Set<string>();
+    for (const section of sections) {
+      if (section.id === "__agents__") continue;
+      const members: Agent[] = [];
+      for (const id of section.agentIds) {
+        const bot = byId.get(id);
+        if (bot && !used.has(id)) {
+          members.push(bot);
+          used.add(id);
+        }
+      }
+      if (members.length > 0) named.set(section.id, members);
+    }
+
+    const unassigned: Agent[] = [];
+    const synthetic = sections.find((section) => section.id === "__agents__");
+    for (const id of synthetic?.agentIds ?? []) {
+      const bot = byId.get(id);
+      if (bot && !used.has(id)) {
+        unassigned.push(bot);
+        used.add(id);
+      }
+    }
+    for (const bot of bots) {
+      if (!used.has(bot.id)) {
+        unassigned.push(bot);
+        used.add(bot.id);
+      }
+    }
+
+    for (const section of sections) {
+      const members = section.id === "__agents__" ? unassigned : named.get(section.id);
+      if (members && members.length > 0) {
+        groups.push({ title: section.id === "__agents__" ? "Bots" : section.name, agents: members });
+      }
+    }
+    if (!synthetic && unassigned.length > 0) groups.push({ title: "Bots", agents: unassigned });
+  } else if (bots.length > 0) {
+    groups.push({ title: "Bots", agents: bots });
+  }
+
+  if (rooms.length > 0) groups.push({ title: "Channels", agents: rooms });
+
+  if (hidden.length > 0) {
+    const byId = new Map(hidden.map((agent) => [agent.id, agent]));
+    const ordered: Agent[] = [];
+    const used = new Set<string>();
+    for (const section of sections) {
+      for (const id of section.agentIds) {
+        const agent = byId.get(id);
+        if (agent && !used.has(id)) {
+          ordered.push(agent);
+          used.add(id);
+        }
+      }
+    }
+    for (const agent of hidden) {
+      if (!used.has(agent.id)) {
+        ordered.push(agent);
+        used.add(agent.id);
+      }
+    }
+    groups.push({ title: "Hidden Bots", agents: ordered });
+  }
+  return groups;
 }
 
-export function pickerRows(agents: Agent[]): PickerRow[] {
-  const { bots, rooms } = splitRoster(agents);
+/** The same order as the rendered rows — the order the picker cursor walks. */
+export function pickerItems(agents: Agent[], sections: readonly SidebarSection[] = []): Agent[] {
+  return pickerGroups(agents, sections).flatMap((group) => group.agents);
+}
+
+export function pickerRows(agents: Agent[], sections: readonly SidebarSection[] = []): PickerRow[] {
   const rows: PickerRow[] = [];
-  if (bots.length > 0) {
-    rows.push({ kind: "heading", title: "Bots" });
-    for (const agent of bots) rows.push({ kind: "item", agent });
-  }
-  if (rooms.length > 0) {
-    if (bots.length > 0) {
+  for (const group of pickerGroups(agents, sections)) {
+    if (rows.length > 0) {
       rows.push({ kind: "spacer" });
       rows.push({ kind: "spacer" });
     }
-    rows.push({ kind: "heading", title: "Channels" });
-    for (const agent of rooms) rows.push({ kind: "item", agent });
+    rows.push({ kind: "heading", title: group.title });
+    for (const agent of group.agents) rows.push({ kind: "item", agent });
   }
   return rows;
 }
@@ -221,6 +293,8 @@ function sameAgentRow(a: Agent, b: Agent): boolean {
     a.name === b.name &&
     a.title === b.title &&
     a.isGroup === b.isGroup &&
+    Boolean(a.isHiddenFromSidebar) === Boolean(b.isHiddenFromSidebar) &&
+    Boolean(a.isRemovedFromSidebar) === Boolean(b.isRemovedFromSidebar) &&
     a.isRunning === b.isRunning &&
     a.isComposingMessage === b.isComposingMessage &&
     a.isRunningTurn === b.isRunningTurn &&

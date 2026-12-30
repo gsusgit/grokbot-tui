@@ -59,6 +59,7 @@ export async function openHostClient(options: OpenClientOptions): Promise<HostCl
           return next;
         },
         ...cursorSendOptions(options),
+        sidebarSections: true,
       });
     }
   } catch (err) {

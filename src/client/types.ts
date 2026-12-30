@@ -18,6 +18,8 @@ export type Agent = {
   name: string;
   title?: string;
   isGroup: boolean;
+  isHiddenFromSidebar?: boolean;
+  isRemovedFromSidebar?: boolean;
   isRunning?: boolean;
   /** Host `isComposingMessage` — treated as busy the same way as isRunning. */
   isComposingMessage?: boolean;
@@ -40,6 +42,13 @@ export type Agent = {
   lastActivityAtMs?: number;
   /** The bot is waiting on an answer or approval from the user. */
   awaitingUser?: boolean;
+};
+
+/** A desktop sidebar section, stored in the user's backend settings. */
+export type SidebarSection = {
+  id: string;
+  name: string;
+  agentIds: string[];
 };
 
 export const DEFAULT_TRANSCRIPT_LIMIT = 500;
@@ -150,6 +159,8 @@ export interface HostClient {
   /** Disk roster cache namespace; omitted for mock. */
   readonly rosterCacheKey?: string;
   listAgents(): Promise<Agent[]>;
+  /** Lobby only: never call from the chat poll. Returns [] when sections are unavailable. */
+  getSidebarSections?(): Promise<SidebarSection[]>;
   getTranscript(agentId: string, limit?: number, options?: GetTranscriptOptions): Promise<ChatTurn[]>;
   /** Fill local image paths for turns fetched with hydrate: false. */
   hydrateTranscript(agentId: string, turns: ChatTurn[]): Promise<ChatTurn[]>;

@@ -15,7 +15,8 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { trimGatewayUrl } from "./http.js";
-import type { Agent } from "./types.js";
+import type { Agent, SidebarSection } from "./types.js";
+import { parseSidebarSections } from "./sidebarSections.js";
 
 const VERSION = 1;
 
@@ -35,6 +36,7 @@ type CacheFile = {
   version: number;
   savedAtMs: number;
   agents: Agent[];
+  sections?: SidebarSection[];
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,6 +52,8 @@ function asCachedAgent(row: unknown): Agent | undefined {
     name: row.name.trim() || row.id.trim(),
     isGroup: row.isGroup === true,
   };
+  if (typeof row.isHiddenFromSidebar === "boolean") agent.isHiddenFromSidebar = row.isHiddenFromSidebar;
+  if (typeof row.isRemovedFromSidebar === "boolean") agent.isRemovedFromSidebar = row.isRemovedFromSidebar;
   if (typeof row.title === "string" && row.title.trim()) agent.title = row.title.trim();
   if (Array.isArray(row.memberIds)) {
     const ids = row.memberIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0);
@@ -119,7 +123,27 @@ export function readRosterCache(key: string, io: RosterCacheIo = {}): Agent[] | 
  * Persist a roster (including empty). Never throws — disk failures must not
  * look like a gateway error to the caller.
  */
-export function writeRosterCache(key: string, agents: Agent[], io: RosterCacheIo = {}): boolean {
+/** Cached sidebar sections from the same file as the roster; old caches have none. */
+export function readRosterSectionsCache(key: string, io: RosterCacheIo = {}): SidebarSection[] {
+  try {
+    const path = rosterCachePath(key, io);
+    const exists = io.existsSync ?? existsSync;
+    if (!exists(path)) return [];
+    const text = io.readFileSync ? io.readFileSync(path, "utf8") : readFileSync(path, "utf8");
+    const payload: unknown = JSON.parse(text);
+    if (!isRecord(payload) || payload.version !== VERSION) return [];
+    return parseSidebarSections(payload.sections);
+  } catch {
+    return [];
+  }
+}
+
+export function writeRosterCache(
+  key: string,
+  agents: Agent[],
+  io: RosterCacheIo = {},
+  sections?: SidebarSection[],
+): boolean {
   try {
     const dir = rosterCacheDir(io);
     const exists = io.existsSync ?? existsSync;
@@ -134,13 +158,19 @@ export function writeRosterCache(key: string, agents: Agent[], io: RosterCacheIo
     }
     mkdir(dir, { recursive: true, mode: 0o700 });
 
+    const keptSections = parseSidebarSections(
+      sections !== undefined ? sections : readRosterSectionsCache(key, io),
+    );
     const payload: CacheFile = {
       version: VERSION,
       savedAtMs: Date.now(),
+      ...(keptSections.length > 0 ? { sections: keptSections } : {}),
       agents: agents.map((agent) => ({
         id: agent.id,
         name: agent.name,
         isGroup: agent.isGroup,
+        ...(typeof agent.isHiddenFromSidebar === "boolean" ? { isHiddenFromSidebar: agent.isHiddenFromSidebar } : {}),
+        ...(typeof agent.isRemovedFromSidebar === "boolean" ? { isRemovedFromSidebar: agent.isRemovedFromSidebar } : {}),
         ...(agent.title ? { title: agent.title } : {}),
         ...(agent.memberIds?.length ? { memberIds: agent.memberIds } : {}),
         ...(agent.members?.length ? { members: agent.members } : {}),

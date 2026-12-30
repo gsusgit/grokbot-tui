@@ -1,14 +1,15 @@
 import { Box, Text, useApp, useInput, useWindowSize } from "ink";
 import { useState } from "react";
-import type { Agent } from "../client/types.js";
+import type { Agent, SidebarSection } from "../client/types.js";
 import { isCtrlKey } from "./keys.js";
 import { EXIT_CONFIRM_HINT } from "./exitConfirm.js";
 import { useExitConfirm } from "./useExitConfirm.js";
 import { agentLabel, innerWidth } from "./layout.js";
-import { agentBadge, pickerItems, pickerRows, visiblePickerRows } from "./roster.js";
+import { agentBadge, pickerRows, visiblePickerRows } from "./roster.js";
 
 type Props = {
   agents: Agent[];
+  sections?: SidebarSection[];
   refreshing?: boolean;
   onSelect: (agent: Agent) => void;
   onRefresh: () => void;
@@ -21,17 +22,32 @@ function termSize(columns: number, rows: number): { width: number; height: numbe
   };
 }
 
-export function Picker({ agents, refreshing = false, onSelect, onRefresh }: Props) {
+const NO_SECTIONS: SidebarSection[] = [];
+
+export function Picker({ agents, sections = NO_SECTIONS, refreshing = false, onSelect, onRefresh }: Props) {
   const { exit } = useApp();
   const exitConfirm = useExitConfirm(exit);
   const { columns, rows } = useWindowSize();
-  const [index, setIndex] = useState(0);
+  const [selection, setSelection] = useState<{ index: number; id?: string }>({ index: 0 });
   const { width, height } = termSize(columns, rows);
   const listHeight = Math.max(3, height - 6);
   const innerList = Math.max(1, listHeight - 2);
   const inner = innerWidth(width);
-  const items = pickerItems(agents);
-  const allRows = pickerRows(agents);
+  const allRows = pickerRows(agents, sections);
+  const items = allRows.flatMap((row) => (row.kind === "item" ? [row.agent] : []));
+  // Keep the same conversation selected if a refresh changes the grouping.
+  const retained = selection.id === undefined ? -1 : items.findIndex((agent) => agent.id === selection.id);
+  const selectedIndex =
+    retained >= 0 ? retained : items.length === 0 ? 0 : Math.min(selection.index, items.length - 1);
+
+  const move = (direction: -1 | 1): void => {
+    setSelection((current) => {
+      const previous = current.id === undefined ? -1 : items.findIndex((agent) => agent.id === current.id);
+      const at = previous >= 0 ? previous : Math.min(current.index, items.length - 1);
+      const next = (at + direction + items.length) % items.length;
+      return { index: next, id: items[next]!.id };
+    });
+  };
 
   useInput((input, key) => {
     if (isCtrlKey(input, key, "c")) {
@@ -49,21 +65,20 @@ export function Picker({ agents, refreshing = false, onSelect, onRefresh }: Prop
     }
     if (items.length === 0) return;
     if (key.upArrow || input === "k" || isCtrlKey(input, key, "p")) {
-      setIndex((current) => (current <= 0 ? items.length - 1 : current - 1));
+      move(-1);
       return;
     }
     if (key.downArrow || input === "j" || isCtrlKey(input, key, "n")) {
-      setIndex((current) => (current >= items.length - 1 ? 0 : current + 1));
+      move(1);
       return;
     }
     if (key.return || input === "\r" || input === "\n") {
-      const agent = items[Math.min(index, items.length - 1)];
+      const agent = items[selectedIndex];
       if (agent) onSelect(agent);
     }
   });
 
-  const safeIndex = items.length === 0 ? 0 : Math.min(index, items.length - 1);
-  const selected = items[safeIndex];
+  const selected = items[selectedIndex];
   const visible = visiblePickerRows(allRows, selected?.id, innerList);
 
   return (
@@ -87,7 +102,7 @@ export function Picker({ agents, refreshing = false, onSelect, onRefresh }: Prop
           visible.map((row, i) => {
             if (row.kind === "heading") {
               return (
-                <Text key={`h-${row.title}`} dimColor>
+                <Text key={`h-${i}`} dimColor wrap="truncate-end">
                   {row.title}
                 </Text>
               );
