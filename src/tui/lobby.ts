@@ -38,19 +38,19 @@ export function padStart(text: string, width: number): string {
   return " ".repeat(Math.max(0, width - displayWidth(text))) + text;
 }
 
-/** Compact GROK BOT wordmark. The final T occupies only the first four cells on its lower rows. */
+/** Compact two-line GROK BOT wordmark. */
 export const WORDMARK: readonly string[] = [
-  "▄█▀▀▀▄ ██▀▀█▄ ▄█▀▀█▄ ██ ▄█▀   ██▀▀█▄ ▄█▀▀█▄ ▀▀██▀▀",
-  "██ ▄▄▄ ██▄▄█▀ ██  ██ ████     ██▀▀█▄ ██  ██   ██",
-  "▀█▄▄█▀ ██ ▀█▄ ▀█▄▄█▀ ██ ▀█▄   ██▄▄█▀ ▀█▄▄█▀   ██",
+  "▄▀▀▀ █▀▀▄ ▄▀▀▄ █ ▄▀  ███▄ ▄▀▀▄ ▀█▀",
+  "▀▄██ █▀▀▄ ▀▄▄▀ █▀▀▄  █▄▄█ ▀▄▄▀  █",
 ];
+/** Align the wordmark with the content inside the bots container. */
+export const HEADER_LEFT_PADDING = 2;
 export const WORDMARK_WIDTH = displayWidth(WORDMARK[0]!);
 
-/** Centered, borderless header followed by one blank row above the bots container. */
+/** Left-aligned, borderless header followed by one blank row above the bots container. */
 export function lobbyHeader(metrics: LobbyMetrics): string[] {
   const content = metrics.compact ? ["GROK BOT"] : WORDMARK;
-  const contentWidth = metrics.compact ? displayWidth("GROK BOT") : WORDMARK_WIDTH;
-  const left = Math.max(0, Math.floor((metrics.width - contentWidth) / 2));
+  const left = HEADER_LEFT_PADDING;
   return [
     ...content.map((line) => padEnd(" ".repeat(left) + fitText(line, metrics.width - left), metrics.width)),
     " ".repeat(metrics.width),
@@ -83,7 +83,7 @@ export const COMPACT_HEADER_HEIGHT = 2;
 export function lobbyMetrics(columns: number, rows: number): LobbyMetrics {
   const width = Math.max(40, columns || 80);
   const height = Math.max(12, rows || 24);
-  const compact = height < 20 || width < WORDMARK_WIDTH + 4;
+  const compact = height < 16 || width < WORDMARK_WIDTH + HEADER_LEFT_PADDING * 2;
   const headerHeight = compact ? COMPACT_HEADER_HEIGHT : FULL_HEADER_HEIGHT;
   const listHeight = Math.max(3, height - headerHeight - LOBBY_FOOTER_HEIGHT);
   return {

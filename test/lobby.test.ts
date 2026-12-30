@@ -44,24 +44,25 @@ test("lobby metrics: header + container + footer fill the terminal exactly", () 
     assert.equal(m.inner, m.width - 4);
   }
   assert.equal(lobbyMetrics(90, 30).compact, false);
-  assert.equal(lobbyMetrics(90, 30).headerHeight, 4);
+  assert.equal(lobbyMetrics(90, 30).headerHeight, 3);
   assert.equal(lobbyMetrics(60, 20).compact, false);
   assert.equal(lobbyMetrics(40, 12).compact, true);
-  assert.equal(lobbyMetrics(70, 18).compact, true);
-  assert.equal(lobbyMetrics(50, 30).compact, true);
-  assert.equal(lobbyMetrics(WORDMARK_WIDTH + 4, 20).compact, false);
-  assert.equal(lobbyMetrics(WORDMARK_WIDTH + 3, 20).compact, true);
+  assert.equal(lobbyMetrics(70, 18).compact, false);
+  assert.equal(lobbyMetrics(70, 16).compact, false);
+  assert.equal(lobbyMetrics(70, 15).compact, true);
+  assert.equal(lobbyMetrics(50, 30).compact, false);
+  assert.equal(lobbyMetrics(40, 30).compact, false);
   assert.equal(lobbyMetrics(45, 14).headerHeight, 2);
   assert.equal(lobbyMetrics(40, 12).innerList, 12 - 2 - 1 - 2);
-  assert.equal(lobbyMetrics(90, 30).innerList, 30 - 4 - 1 - 2);
+  assert.equal(lobbyMetrics(90, 30).innerList, 30 - 3 - 1 - 2);
 });
 
-test("wordmark is three compact lines of widely supported glyphs", () => {
-  assert.equal(WORDMARK.length, 3);
-  assert.equal(WORDMARK_WIDTH, 50);
+test("wordmark is two compact lines of widely supported glyphs", () => {
+  assert.equal(WORDMARK.length, 2);
+  assert.equal(WORDMARK_WIDTH, 34);
   for (const line of WORDMARK) {
     assert.ok(displayWidth(line) <= WORDMARK_WIDTH);
-    assert.ok(displayWidth(line) >= WORDMARK_WIDTH - 2);
+    assert.ok(displayWidth(line) >= WORDMARK_WIDTH - 1);
   }
   assert.ok(WORDMARK.join("").split("").every((c) => " ▄▀█".includes(c)));
 });
@@ -139,7 +140,7 @@ async function renderPicker(columns: number, rows: number, list = agents, keys: 
   }
 }
 
-for (const [columns, rows] of [[90, 30], [45, 14], [60, 20], [40, 12], [70, 18], [50, 30], [54, 30]] as const) {
+for (const [columns, rows] of [[90, 30], [45, 14], [60, 20], [40, 12], [70, 18], [50, 30], [80, 15], [40, 30]] as const) {
   test(`lobby frame ${columns}x${rows} fits the terminal and puts "Pick a bot" in the container`, async () => {
     const { lines } = await renderPicker(columns, rows);
     const m = lobbyMetrics(columns, rows);
@@ -156,12 +157,11 @@ for (const [columns, rows] of [[90, 30], [45, 14], [60, 20], [40, 12], [70, 18],
     const header = headerLines.join("\n");
     const expected = m.compact ? ["GROK BOT"] : WORDMARK;
     assert.equal(headerLines.length, expected.length + 1);
-    const contentWidth = m.compact ? displayWidth("GROK BOT") : WORDMARK_WIDTH;
-    const left = Math.floor((m.width - contentWidth) / 2);
     expected.forEach((line, i) => {
-      assert.equal(headerLines[i]!.trim(), line);
-      assert.equal(headerLines[i]!.indexOf(line), left);
+      assert.equal(headerLines[i]!.trimEnd(), "  " + line);
     });
+    const section = lines.find((line) => line.includes("── Carmela · 2 "))!;
+    assert.equal(section.indexOf("── Carmela"), 2);
     assert.equal(headerLines.at(-1)!.trim(), "");
     assert.doesNotMatch(header, /[╭╮╰╯┌┐└┘─│▞]/);
     assert.doesNotMatch(header, /terminal (client|agent)|\d+ (bots?|channels?|working|needs? you|unread)/i);
