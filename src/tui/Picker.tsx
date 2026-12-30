@@ -9,21 +9,18 @@ import { agentLabel } from "./layout.js";
 import { pickerItems, pickerRows, visiblePickerRows } from "./roster.js";
 import { loadUserBlockTheme } from "./theme.js";
 import {
-  COMPACT_BADGE,
-  EMBLEM,
   displayWidth,
   fitText,
   frameBottom,
   frameTop,
   headingCounts,
+  lobbyHeader,
   lobbyMetrics,
-  lobbySummary,
   padEnd,
   pickerWindowStart,
   rowStatus,
   scrollLabel,
   sectionRule,
-  summaryText,
 } from "./lobby.js";
 
 type Props = {
@@ -117,7 +114,6 @@ export function Picker({ agents, sections = NO_SECTIONS, refreshing = false, onS
   const above = start > 0;
   const below = start + visible.length < allRows.length;
   const counts = headingCounts(allRows);
-  const summary = summaryText(lobbySummary(agents), refreshing);
   const theme = loadUserBlockTheme();
   const selectionBg = theme.background;
 
@@ -224,43 +220,16 @@ export function Picker({ agents, sections = NO_SECTIONS, refreshing = false, onS
   }
 
   const right = scrollLabel(selectedIndex + 1, items.length, above, below);
-  const textWidth = Math.max(1, width - 4 - (metrics.compact ? 0 : EMBLEM[0]!.length + 3));
 
   return (
     <Box flexDirection="column" width={width} height={height} overflow="hidden">
-      {metrics.compact ? (
-        <Box borderStyle="round" borderColor="gray" paddingX={1} height={metrics.headerHeight} overflow="hidden">
-          <Text wrap="truncate-end">
-            <Text color={ACCENT}>{COMPACT_BADGE} </Text>
-            <Text bold color={ACCENT}>
-              Grok Bot
-            </Text>
-            <Text dimColor>{"  " + fitText(summary, Math.max(0, width - 4 - 12))}</Text>
+      <Box flexDirection="column" width={width} height={metrics.headerHeight} flexShrink={0} overflow="hidden">
+        {lobbyHeader(metrics).map((line, i) => (
+          <Text key={i} bold wrap="truncate-end">
+            {line}
           </Text>
-        </Box>
-      ) : (
-        <Box borderStyle="round" borderColor="gray" paddingX={1} height={metrics.headerHeight} overflow="hidden">
-          <Box flexDirection="column" width={EMBLEM[0]!.length} marginRight={3}>
-            {EMBLEM.map((line, i) => (
-              <Text key={i} color={ACCENT}>
-                {line}
-              </Text>
-            ))}
-          </Box>
-          <Box flexDirection="column" width={textWidth}>
-            <Text> </Text>
-            <Text bold color={ACCENT} wrap="truncate-end">
-              Grok Bot
-            </Text>
-            <Text dimColor wrap="truncate-end">
-              {fitText(summary, textWidth)}
-            </Text>
-            <Text dimColor wrap="truncate-end">
-              terminal client
-            </Text>
-          </Box>
-        </Box>
-      )}
+        ))}
+      </Box>
       <Box flexDirection="column" height={metrics.listHeight} overflow="hidden">
         <FrameTop width={width} title="Pick a bot" right={right} />
         {bodyRows}

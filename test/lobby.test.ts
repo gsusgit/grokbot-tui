@@ -6,17 +6,17 @@ import { render } from "ink";
 import type { Agent, SidebarSection } from "../src/client/types.js";
 import { Picker } from "../src/tui/Picker.js";
 import {
-  EMBLEM,
+  WORDMARK,
+  WORDMARK_WIDTH,
   displayWidth,
   fitText,
   frameBottom,
   frameTop,
+  lobbyHeader,
   lobbyMetrics,
-  lobbySummary,
   rowStatus,
   scrollLabel,
   sectionRule,
-  summaryText,
 } from "../src/tui/lobby.js";
 import { pickerItems, pickerRows, visiblePickerRows } from "../src/tui/roster.js";
 
@@ -36,7 +36,7 @@ const sections: SidebarSection[] = [
 ];
 
 test("lobby metrics: header + container + footer fill the terminal exactly", () => {
-  for (const [columns, rows] of [[90, 30], [60, 20], [40, 12], [80, 24], [200, 60], [56, 19], [55, 40]] as const) {
+  for (const [columns, rows] of [[90, 30], [45, 14], [60, 20], [40, 12], [80, 24], [200, 60], [56, 19], [53, 40]] as const) {
     const m = lobbyMetrics(columns, rows);
     assert.equal(m.headerHeight + m.listHeight + m.footerHeight, m.height, `${columns}x${rows}`);
     assert.equal(m.innerList, m.listHeight - 2);
@@ -44,19 +44,35 @@ test("lobby metrics: header + container + footer fill the terminal exactly", () 
     assert.equal(m.inner, m.width - 4);
   }
   assert.equal(lobbyMetrics(90, 30).compact, false);
-  assert.equal(lobbyMetrics(90, 30).headerHeight, EMBLEM.length + 2);
+  assert.equal(lobbyMetrics(90, 30).headerHeight, 4);
   assert.equal(lobbyMetrics(60, 20).compact, false);
   assert.equal(lobbyMetrics(40, 12).compact, true);
   assert.equal(lobbyMetrics(70, 18).compact, true);
   assert.equal(lobbyMetrics(50, 30).compact, true);
-  assert.equal(lobbyMetrics(40, 12).innerList, 12 - 3 - 1 - 2);
-  assert.equal(lobbyMetrics(90, 30).innerList, 30 - 6 - 1 - 2);
+  assert.equal(lobbyMetrics(WORDMARK_WIDTH + 4, 20).compact, false);
+  assert.equal(lobbyMetrics(WORDMARK_WIDTH + 3, 20).compact, true);
+  assert.equal(lobbyMetrics(45, 14).headerHeight, 2);
+  assert.equal(lobbyMetrics(40, 12).innerList, 12 - 2 - 1 - 2);
+  assert.equal(lobbyMetrics(90, 30).innerList, 30 - 4 - 1 - 2);
 });
 
-test("emblem lines share one width and use widely supported glyphs", () => {
-  assert.equal(EMBLEM.length, 4);
-  for (const line of EMBLEM) assert.equal(displayWidth(line), 10);
-  assert.ok(EMBLEM.join("").split("").every((c) => " ▄▀█▌▐▘▞".includes(c)));
+test("wordmark is three compact lines of widely supported glyphs", () => {
+  assert.equal(WORDMARK.length, 3);
+  assert.equal(WORDMARK_WIDTH, 50);
+  for (const line of WORDMARK) {
+    assert.ok(displayWidth(line) <= WORDMARK_WIDTH);
+    assert.ok(displayWidth(line) >= WORDMARK_WIDTH - 2);
+  }
+  assert.ok(WORDMARK.join("").split("").every((c) => " ▄▀█".includes(c)));
+});
+
+test("header helper pads every line to the full terminal width", () => {
+  for (const [columns, rows] of [[90, 30], [45, 14], [54, 30], [40, 12]] as const) {
+    const m = lobbyMetrics(columns, rows);
+    const header = lobbyHeader(m);
+    assert.equal(header.length, m.headerHeight);
+    for (const line of header) assert.equal(displayWidth(line), m.width);
+  }
 });
 
 test("frame helpers always produce exactly the requested width", () => {
@@ -78,12 +94,7 @@ test("fitText truncates by terminal cells", () => {
   assert.equal(displayWidth(fitText("日本語のボット名前", 7)), 7);
 });
 
-test("lobby summary and row status", () => {
-  const summary = lobbySummary(agents);
-  assert.deepEqual(summary, { bots: 6, channels: 1, working: 1, needsYou: 1, unread: 1 });
-  assert.equal(summaryText(summary), "6 bots · 1 channel · 1 working · 1 needs you · 1 unread");
-  assert.equal(summaryText(lobbySummary([bot("a")])), "1 bot");
-  assert.equal(summaryText(summary, true).endsWith("refreshing…"), true);
+test("lobby row status and scroll labels", () => {
   assert.deepEqual(rowStatus(bot("x", { awaitingUser: true, unreadCount: 3 })), { text: "● needs you", tone: "needs" });
   assert.deepEqual(rowStatus(bot("x", { isRunning: true, unreadCount: 3 })), { text: "working · 3 new", tone: "working" });
   assert.deepEqual(rowStatus(bot("x", { unreadCount: 1 })), { text: "1 new", tone: "unread" });
@@ -128,25 +139,33 @@ async function renderPicker(columns: number, rows: number, list = agents, keys: 
   }
 }
 
-for (const [columns, rows] of [[90, 30], [60, 20], [40, 12], [70, 18]] as const) {
+for (const [columns, rows] of [[90, 30], [45, 14], [60, 20], [40, 12], [70, 18], [50, 30], [54, 30]] as const) {
   test(`lobby frame ${columns}x${rows} fits the terminal and puts "Pick a bot" in the container`, async () => {
     const { lines } = await renderPicker(columns, rows);
     const m = lobbyMetrics(columns, rows);
     assert.equal(lines.length, m.height);
-    for (const line of lines) assert.ok(displayWidth(line) <= m.width, `too wide: ${line}`);
+    // Ink trims trailing spaces from borderless lines; no rendered line may exceed the terminal.
+    for (const line of lines) assert.ok(displayWidth(line) <= m.width, line);
     const pick = lines.findIndex((line) => line.includes("Pick a bot"));
     assert.equal(pick, m.headerHeight, "Pick a bot sits on the top border of the bots container");
     assert.ok(lines[pick]!.startsWith("╭─ Pick a bot "));
     assert.equal(lines.filter((line) => line.includes("Pick a bot")).length, 1);
+    for (const line of lines.slice(pick, m.height - 1)) assert.equal(displayWidth(line), m.width, line);
     assert.ok(!lines.slice(0, m.headerHeight).some((line) => line.includes("Pick a bot")));
-    const header = lines.slice(0, m.headerHeight).join("\n");
-    assert.ok(header.includes("Grok Bot"));
-    if (m.compact) {
-      assert.ok(header.includes("▞▞"));
-      assert.ok(!header.includes("▄██████▄"));
-    } else {
-      for (const line of EMBLEM) assert.ok(header.includes(line.trim()), line);
-    }
+    const headerLines = lines.slice(0, m.headerHeight);
+    const header = headerLines.join("\n");
+    const expected = m.compact ? ["GROK BOT"] : WORDMARK;
+    assert.equal(headerLines.length, expected.length + 1);
+    const contentWidth = m.compact ? displayWidth("GROK BOT") : WORDMARK_WIDTH;
+    const left = Math.floor((m.width - contentWidth) / 2);
+    expected.forEach((line, i) => {
+      assert.equal(headerLines[i]!.trim(), line);
+      assert.equal(headerLines[i]!.indexOf(line), left);
+    });
+    assert.equal(headerLines.at(-1)!.trim(), "");
+    assert.doesNotMatch(header, /[╭╮╰╯┌┐└┘─│▞]/);
+    assert.doesNotMatch(header, /terminal (client|agent)|\d+ (bots?|channels?|working|needs? you|unread)/i);
+    assert.match(lines[pick]!, /1\/7/);
     assert.ok(lines.some((line) => line.includes("── Carmela · 2 ")));
     assert.ok(lines.some((line) => line.includes("▸ ● Carmela")));
     assert.ok(lines.at(-1)!.includes("q quit"));

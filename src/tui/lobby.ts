@@ -38,18 +38,30 @@ export function padStart(text: string, width: number): string {
   return " ".repeat(Math.max(0, width - displayWidth(text))) + text;
 }
 
-/** Grok Bot emblem: the round face with its two slanted eyes. Every line is 10 cells wide. */
-export const EMBLEM: readonly string[] = [" ▄██████▄ ", "██ ▞▘ ▞▘██", "██▞▘ ▞▘ ██", " ▀██████▀ "];
-export const EMBLEM_WIDTH = 10;
+/** Compact GROK BOT wordmark. The final T occupies only the first four cells on its lower rows. */
+export const WORDMARK: readonly string[] = [
+  "▄█▀▀▀▄ ██▀▀█▄ ▄█▀▀█▄ ██ ▄█▀   ██▀▀█▄ ▄█▀▀█▄ ▀▀██▀▀",
+  "██ ▄▄▄ ██▄▄█▀ ██  ██ ████     ██▀▀█▄ ██  ██   ██",
+  "▀█▄▄█▀ ██ ▀█▄ ▀█▄▄█▀ ██ ▀█▄   ██▄▄█▀ ▀█▄▄█▀   ██",
+];
+export const WORDMARK_WIDTH = displayWidth(WORDMARK[0]!);
 
-/** One-line badge used when the terminal is too short or narrow for the emblem. */
-export const COMPACT_BADGE = "▞▞";
+/** Centered, borderless header followed by one blank row above the bots container. */
+export function lobbyHeader(metrics: LobbyMetrics): string[] {
+  const content = metrics.compact ? ["GROK BOT"] : WORDMARK;
+  const contentWidth = metrics.compact ? displayWidth("GROK BOT") : WORDMARK_WIDTH;
+  const left = Math.max(0, Math.floor((metrics.width - contentWidth) / 2));
+  return [
+    ...content.map((line) => padEnd(" ".repeat(left) + fitText(line, metrics.width - left), metrics.width)),
+    " ".repeat(metrics.width),
+  ];
+}
 
 export type LobbyMetrics = {
   width: number;
   height: number;
   compact: boolean;
-  /** Rows taken by the header block, borders included. */
+  /** Rows taken by the borderless header, including the blank row below it. */
   headerHeight: number;
   footerHeight: number;
   /** Rows taken by the bots container, borders included. */
@@ -61,8 +73,8 @@ export type LobbyMetrics = {
 };
 
 export const LOBBY_FOOTER_HEIGHT = 1;
-export const FULL_HEADER_HEIGHT = EMBLEM.length + 2;
-export const COMPACT_HEADER_HEIGHT = 3;
+export const FULL_HEADER_HEIGHT = WORDMARK.length + 1;
+export const COMPACT_HEADER_HEIGHT = 2;
 
 /**
  * Vertical budget of the lobby. Header + container + footer always add up to
@@ -71,7 +83,7 @@ export const COMPACT_HEADER_HEIGHT = 3;
 export function lobbyMetrics(columns: number, rows: number): LobbyMetrics {
   const width = Math.max(40, columns || 80);
   const height = Math.max(12, rows || 24);
-  const compact = height < 20 || width < 56;
+  const compact = height < 20 || width < WORDMARK_WIDTH + 4;
   const headerHeight = compact ? COMPACT_HEADER_HEIGHT : FULL_HEADER_HEIGHT;
   const listHeight = Math.max(3, height - headerHeight - LOBBY_FOOTER_HEIGHT);
   return {
@@ -84,41 +96,6 @@ export function lobbyMetrics(columns: number, rows: number): LobbyMetrics {
     innerList: Math.max(1, listHeight - 2),
     inner: Math.max(8, width - 4),
   };
-}
-
-export type LobbySummary = {
-  bots: number;
-  channels: number;
-  working: number;
-  needsYou: number;
-  unread: number;
-};
-
-export function lobbySummary(agents: readonly Agent[]): LobbySummary {
-  const summary: LobbySummary = { bots: 0, channels: 0, working: 0, needsYou: 0, unread: 0 };
-  for (const agent of agents) {
-    if (agent.isGroup) summary.channels += 1;
-    else summary.bots += 1;
-    if (agent.awaitingUser) summary.needsYou += 1;
-    else if (isAgentBusy(agent)) summary.working += 1;
-    if (agent.unreadCount) summary.unread += 1;
-  }
-  return summary;
-}
-
-function plural(count: number, one: string, many = one + "s"): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
-/** "12 bots · 2 channels · 1 working · 1 needs you · 3 unread", zero counts left out. */
-export function summaryText(summary: LobbySummary, refreshing = false): string {
-  const parts = [plural(summary.bots, "bot")];
-  if (summary.channels > 0) parts.push(plural(summary.channels, "channel"));
-  if (summary.working > 0) parts.push(`${summary.working} working`);
-  if (summary.needsYou > 0) parts.push(`${summary.needsYou} ${summary.needsYou === 1 ? "needs" : "need"} you`);
-  if (summary.unread > 0) parts.push(`${summary.unread} unread`);
-  if (refreshing) parts.push("refreshing…");
-  return parts.join(" · ");
 }
 
 export type RowStatus = { text: string; tone: "needs" | "working" | "unread" } | null;
