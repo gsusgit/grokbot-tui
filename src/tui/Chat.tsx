@@ -37,7 +37,6 @@ import {
   transcriptPadBottom,
   turnsToRows,
   visibleTranscript,
-  scrollbarCells,
   speakerColor,
   type TranscriptRow,
 } from "./layout.js";
@@ -1034,13 +1033,10 @@ export function Chat({
         </Text>
       </Box>
 
-      {/* Right margin column holds the scrollbar, so the transcript keeps its width. */}
-      <Box flexDirection="row" height={transcriptH} overflow="hidden">
       <Box
         flexDirection="column"
         justifyContent={TRANSCRIPT_JUSTIFY}
-        paddingLeft={1}
-        paddingRight={0}
+        paddingX={1}
         paddingBottom={padBottom}
         height={transcriptH}
         flexGrow={1}
@@ -1072,22 +1068,6 @@ export function Chat({
               })
             : null}
         </Box>
-      </Box>
-      <Box flexDirection="column" width={1} flexShrink={0} height={transcriptH} overflow="hidden">
-        {scrollbarCells(rowCount, lineBudget, view.offset, transcriptH).map((cell, i) =>
-          cell === "thumb" ? (
-            <Text key={`sb-${i}`} color={userBlock.promptBorder}>
-              ┃
-            </Text>
-          ) : cell === "track" ? (
-            <Text key={`sb-${i}`} color={userBlock.promptBorder} dimColor>
-              │
-            </Text>
-          ) : (
-            <Text key={`sb-${i}`}> </Text>
-          ),
-        )}
-      </Box>
       </Box>
 
       {presence.kind !== "idle" ? (

@@ -20,8 +20,6 @@ import {
   USER_BLOCK_PAD_X,
   turnsToRows,
   visibleTranscript,
-  scrollbarCells,
-  scrollbarThumb,
   wrapLine,
   wrapText,
   wrapWidth,
@@ -579,60 +577,4 @@ test("chromeRows counts the 2-row header, the borderless prompt block, the gap, 
   const transcriptBox = rows - chromeRows(1);
   assert.equal(transcriptInnerHeight(rows, 1) + TRANSCRIPT_PAD_BOTTOM + chromeRows(1), rows);
   assert.equal(transcriptBox, transcriptInnerHeight(rows, 1) + TRANSCRIPT_PAD_BOTTOM);
-});
-
-test("scrollbarThumb hides when the transcript fits the viewport", () => {
-  assert.deepEqual(scrollbarThumb(10, 10, 0), { visible: false, top: 0, size: 0 });
-  assert.deepEqual(scrollbarThumb(3, 10, 0), { visible: false, top: 0, size: 0 });
-  assert.deepEqual(scrollbarThumb(0, 10, 0), { visible: false, top: 0, size: 0 });
-  assert.deepEqual(scrollbarCells(5, 10, 0, 4), ["blank", "blank", "blank", "blank"]);
-});
-
-test("scrollbarThumb sits at the bottom when pinned to the latest message", () => {
-  // offset 0 = bottom
-  const thumb = scrollbarThumb(100, 20, 0);
-  assert.equal(thumb.visible, true);
-  assert.equal(thumb.size, 4);
-  assert.equal(thumb.top + thumb.size, 20);
-});
-
-test("scrollbarThumb sits at the top when scrolled to the oldest message", () => {
-  const thumb = scrollbarThumb(100, 20, 80);
-  assert.equal(thumb.visible, true);
-  assert.equal(thumb.top, 0);
-  assert.equal(thumb.size, 4);
-  // offsets past the top clamp to the top
-  assert.deepEqual(scrollbarThumb(100, 20, 999), thumb);
-});
-
-test("scrollbarThumb moves proportionally between top and bottom", () => {
-  const mid = scrollbarThumb(100, 20, 40);
-  assert.equal(mid.visible, true);
-  assert.equal(mid.size, 4);
-  assert.equal(mid.top, 8);
-  const top = scrollbarThumb(100, 20, 80);
-  const bottom = scrollbarThumb(100, 20, 0);
-  assert.ok(top.top < mid.top && mid.top < bottom.top);
-  // scrolling up (larger offset) never moves the thumb down
-  let prev = bottom.top;
-  for (let offset = 1; offset <= 80; offset++) {
-    const t = scrollbarThumb(100, 20, offset).top;
-    assert.ok(t <= prev, "thumb moved down while scrolling up at offset " + offset);
-    prev = t;
-  }
-});
-
-test("scrollbarThumb keeps at least one row on a very long history", () => {
-  const bottom = scrollbarThumb(100000, 20, 0);
-  assert.equal(bottom.visible, true);
-  assert.equal(bottom.size, 1);
-  assert.equal(bottom.top, 19);
-  const top = scrollbarThumb(100000, 20, 99980);
-  assert.equal(top.size, 1);
-  assert.equal(top.top, 0);
-  const cells = scrollbarCells(100000, 20, 0, 21);
-  assert.equal(cells.length, 21);
-  assert.equal(cells.filter((c) => c === "thumb").length >= 1, true);
-  assert.equal(cells[cells.length - 1], "thumb");
-  assert.equal(cells[0], "track");
 });
