@@ -69,6 +69,15 @@ import { EXIT_CONFIRM_HINT } from "./exitConfirm.js";
 import { useExitConfirm } from "./useExitConfirm.js";
 import { activeQuestionAtBottom, moveQuestionFocus } from "./questionNav.js";
 import { cursorCellStyle, useCursorBlink } from "./cursorBlink.js";
+import { BotSwitcher } from "./BotSwitcher.js";
+import {
+  initialSwitcherSelection,
+  moveSwitcherSelection,
+  switcherEntries,
+  switcherListRows,
+  switcherWidth,
+  switcherWindowStart,
+} from "./botSwitcher.js";
 import {
   attentionItems,
   attentionSegments,
@@ -417,6 +426,11 @@ export function Chat({
   const [pollReady, setPollReady] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [switcherQuery, setSwitcherQuery] = useState("");
+  const [switcherIndex, setSwitcherIndex] = useState(0);
+  const switcherOpenRef = useRef(false);
+  switcherOpenRef.current = switcherOpen;
   const [questionFocus, setQuestionFocus] = useState<{ entryId: string; index: number } | null>(null);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const selectModeRef = useRef(selectMode);
@@ -429,6 +443,10 @@ export function Chat({
   onRosterRef.current = onRoster;
   const onSelectBotRef = useRef(onSelectBot);
   onSelectBotRef.current = onSelectBot;
+  const switcherQueryRef = useRef(switcherQuery);
+  switcherQueryRef.current = switcherQuery;
+  const switcherIndexRef = useRef(switcherIndex);
+  switcherIndexRef.current = switcherIndex;
   const sectionsRef = useRef(sections);
   sectionsRef.current = sections;
   const transcriptRevisionRef = useRef(0);
@@ -836,6 +854,11 @@ export function Chat({
         toggleSelectMode();
         return;
       }
+      if (command.type === "bots") {
+        setDraft(EMPTY_DRAFT);
+        openSwitcherRef.current();
+        return;
+      }
       if (command.type === "stop") {
         setDraft(EMPTY_DRAFT);
         void client.interrupt(agentId).catch(() => undefined);
@@ -915,7 +938,61 @@ export function Chat({
   const exitConfirmRef = useRef(exitConfirm);
   exitConfirmRef.current = exitConfirm;
 
+  const openSwitcher = () => {
+    const entries = switcherEntries(liveRosterRef.current, sectionsRef.current, "");
+    setSwitcherQuery("");
+    setSwitcherIndex(initialSwitcherSelection(entries, agentRef.current.id));
+    switcherOpenRef.current = true;
+    setSwitcherOpen(true);
+  };
+  const closeSwitcher = () => {
+    switcherOpenRef.current = false;
+    setSwitcherOpen(false);
+  };
+  const openSwitcherRef = useRef(openSwitcher);
+  openSwitcherRef.current = openSwitcher;
+
   useInput((input, key) => {
+    const switcherToggle = isCtrlKey(input, key, "o");
+    if (switcherOpenRef.current) {
+      // The popup owns the keyboard: nothing reaches the prompt or the transcript scroll.
+      if (isCtrlKey(input, key, "c") || key.escape || switcherToggle) {
+        closeSwitcher();
+        return;
+      }
+      const entries = switcherEntries(liveRosterRef.current, sectionsRef.current, switcherQueryRef.current);
+      if (key.upArrow || isCtrlKey(input, key, "p")) {
+        setSwitcherIndex((index) => moveSwitcherSelection(Math.min(index, entries.length - 1), entries.length, -1));
+        return;
+      }
+      if (key.downArrow || isCtrlKey(input, key, "n")) {
+        setSwitcherIndex((index) => moveSwitcherSelection(Math.min(index, entries.length - 1), entries.length, 1));
+        return;
+      }
+      if (key.return && !key.shift) {
+        const pick = entries[Math.min(switcherIndexRef.current, entries.length - 1)];
+        closeSwitcher();
+        if (pick && pick.agent.id !== agentRef.current.id) onSelectBotRef.current?.(pick.agent);
+        return;
+      }
+      if (key.backspace || key.delete || input === "\x7f" || input === "\b") {
+        setSwitcherQuery((q) => [...q].slice(0, -1).join(""));
+        setSwitcherIndex(0);
+        return;
+      }
+      if (key.ctrl || key.meta || key.super) return;
+      if (consumeMouseInput(input).events.length > 0) return;
+      const typed = printableChunk(input).replace(/\n/g, "");
+      if (typed) {
+        setSwitcherQuery((q) => q + typed);
+        setSwitcherIndex(0);
+      }
+      return;
+    }
+    if (switcherToggle) {
+      openSwitcher();
+      return;
+    }
     if (isCtrlKey(input, key, "c")) {
       if (draftRef.current.text.length > 0) {
         // First Ctrl+C with text clears the prompt instead of quitting.
@@ -1078,6 +1155,29 @@ export function Chat({
   const canType = status.kind !== "sending" && status.kind !== "loading";
   const busy = status.kind === "sending";
   const composePlaceholder = draft.text.length === 0 ? (busy ? "Waiting…" : "Type a message…") : null;
+  const switcherShown = switcherOpen
+    ? (() => {
+        const entries = switcherEntries(
+          applyReadMarks(liveRoster, loadReadMarks(client.rosterCacheKey ?? client.source)),
+          sections,
+          switcherQuery,
+        );
+        const selected = Math.max(0, Math.min(switcherIndex, entries.length - 1));
+        const listRows = switcherListRows(Math.max(4, transcriptH - padBottom), entries.length);
+        const windowStart = switcherWindowStart(entries.length, selected, listRows);
+        const boxWidth = switcherWidth(width);
+        const boxHeight = listRows + 3;
+        return {
+          entries,
+          selected,
+          listRows,
+          windowStart,
+          boxWidth,
+          top: Math.max(0, Math.floor((transcriptH - padBottom - boxHeight) / 2)),
+          left: Math.max(0, Math.floor((width - boxWidth) / 2)),
+        };
+      })()
+    : null;
   const corner = cornerStatus(status.kind, presence, isGroup);
   const cornerColor = cornerToneColor(corner.tone, userBlock.accent);
 
@@ -1147,7 +1247,7 @@ export function Chat({
               {view.moreBelow ? <Text dimColor>···</Text> : null}
             </>
           )}
-          {menuOpen
+          {menuOpen && !switcherOpen
             ? mentionShown.map((name) => {
                 const selected = name === mentionMatches[mentionIndex];
                 return (
@@ -1160,6 +1260,22 @@ export function Chat({
             : null}
         </Box>
       </Box>
+
+      {switcherShown ? (
+        <Box position="absolute" top={HEADER_ROWS + switcherShown.top} left={switcherShown.left}>
+          <BotSwitcher
+            entries={switcherShown.entries}
+            allAgents={liveRoster}
+            query={switcherQuery}
+            selected={switcherShown.selected}
+            windowStart={switcherShown.windowStart}
+            listRows={switcherShown.listRows}
+            width={switcherShown.boxWidth}
+            currentId={agentId}
+            theme={{ background: userBlock.background, panel: userBlock.promptBackground, accent: userBlock.accent }}
+          />
+        </Box>
+      ) : null}
 
       {presence.kind !== "idle" ? (
         <Box height={1} marginX={1} marginTop={1} marginBottom={1} overflow="hidden" flexShrink={0}>

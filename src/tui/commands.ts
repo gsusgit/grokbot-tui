@@ -6,6 +6,7 @@ export type ChatCommand =
   | { type: "copy"; which: "assistant" | "user" }
   | { type: "select" }
   | { type: "stop" }
+  | { type: "bots" }
   | { type: "invalid"; message: string };
 
 /**
@@ -15,6 +16,7 @@ export type ChatCommand =
  */
 export function parseChatCommand(input: string, turns: ChatTurn[]): ChatCommand | null {
   if (/^\/stop$/.test(input.trim())) return { type: "stop" };
+  if (/^\/(bots|switch)$/.test(input.trim())) return { type: "bots" };
   const local = input.trim().match(/^\/(copy|select)(?:\s+(\S+))?$/);
   if (local) {
     const [, localName, localArg] = local;

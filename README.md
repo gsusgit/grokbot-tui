@@ -117,6 +117,7 @@ Out of scope in v1: creating or deleting agents or channels, seating members, st
 | Esc                                                | chat (waiting) | Cancel the wait and interrupt the host run when supported                |
 | Esc                                                | mention menu   | Close the menu (stay in the channel)                                     |
 | Ctrl+b                                             | chat           | Open the lobby (cancels a wait first if one is in flight)                |
+| Ctrl+o / `/bots` / `/switch`                       | chat           | Open the bot switcher popup (type to filter, ↑↓, Enter opens, Esc closes) |
 | Enter                                              | chat compose   | Send                                                                     |
 | Shift+Enter / Ctrl+J                               | chat compose   | Newline                                                                  |
 | ← → / Ctrl+a / Ctrl+e                              | chat compose   | Move caret (Ctrl+a/e = whole draft). Cmd+← / Cmd+→ = current visual line |
