@@ -39,7 +39,7 @@ test("lobby metrics: header + container + footer fill the terminal exactly", () 
   for (const [columns, rows] of [[90, 30], [45, 14], [60, 20], [40, 12], [80, 24], [200, 60], [56, 19], [53, 40]] as const) {
     const m = lobbyMetrics(columns, rows);
     assert.equal(m.headerHeight + m.listHeight + m.footerHeight, m.height, `${columns}x${rows}`);
-    assert.equal(m.innerList, m.listHeight - 2);
+    assert.equal(m.innerList, m.listHeight - 2 - 1);
     assert.ok(m.innerList >= 1);
     assert.equal(m.inner, m.width - 4);
   }
@@ -53,8 +53,8 @@ test("lobby metrics: header + container + footer fill the terminal exactly", () 
   assert.equal(lobbyMetrics(50, 30).compact, false);
   assert.equal(lobbyMetrics(40, 30).compact, false);
   assert.equal(lobbyMetrics(45, 14).headerHeight, 2);
-  assert.equal(lobbyMetrics(40, 12).innerList, 12 - 2 - 1 - 2);
-  assert.equal(lobbyMetrics(90, 30).innerList, 30 - 3 - 1 - 2);
+  assert.equal(lobbyMetrics(40, 12).innerList, 12 - 2 - 1 - 2 - 1);
+  assert.equal(lobbyMetrics(90, 30).innerList, 30 - 3 - 1 - 2 - 1);
 });
 
 test("wordmark is two compact lines of widely supported glyphs", () => {

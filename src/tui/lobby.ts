@@ -73,6 +73,8 @@ export type LobbyMetrics = {
 };
 
 export const LOBBY_FOOTER_HEIGHT = 1;
+/** Blank rows between the "Pick a bot" border and the first roster row. */
+export const LIST_TOP_PADDING = 1;
 export const FULL_HEADER_HEIGHT = WORDMARK.length + 1;
 export const COMPACT_HEADER_HEIGHT = 2;
 
@@ -93,7 +95,7 @@ export function lobbyMetrics(columns: number, rows: number): LobbyMetrics {
     headerHeight,
     footerHeight: LOBBY_FOOTER_HEIGHT,
     listHeight,
-    innerList: Math.max(1, listHeight - 2),
+    innerList: Math.max(1, listHeight - 2 - LIST_TOP_PADDING),
     inner: Math.max(8, width - 4),
   };
 }

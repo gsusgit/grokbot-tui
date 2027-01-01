@@ -21,6 +21,7 @@ import {
   rowStatus,
   scrollLabel,
   sectionRule,
+  LIST_TOP_PADDING,
 } from "./lobby.js";
 
 type Props = {
@@ -38,7 +39,7 @@ function FrameTop({ width, title, right }: { width: number; title: string; right
   return (
     <Text wrap="truncate-end">
       <Text color="gray">{before}</Text>
-      <Text bold color={ACCENT}>
+      <Text bold color={TITLE_COLOR}>
         {title}
       </Text>
       <Text color="gray">{after}</Text>
@@ -49,6 +50,8 @@ function FrameTop({ width, title, right }: { width: number; title: string; right
 const NO_SECTIONS: SidebarSection[] = [];
 const HIDDEN_TITLE = "Hidden Bots";
 const ACCENT = "cyan";
+/** Frame title color, distinct from the section accent so the lobby has some contrast. */
+const TITLE_COLOR = "green";
 
 function statusColor(tone: "needs" | "working" | "unread"): string {
   if (tone === "needs") return "yellow";
@@ -232,6 +235,13 @@ export function Picker({ agents, sections = NO_SECTIONS, refreshing = false, onS
       </Box>
       <Box flexDirection="column" height={metrics.listHeight} overflow="hidden">
         <FrameTop width={width} title="Pick a bot" right={right} />
+        {Array.from({ length: LIST_TOP_PADDING }, (_, i) => (
+          <Box key={`pad-${i}`}>
+            {side}
+            <Text>{" ".repeat(inner + 2)}</Text>
+            {side}
+          </Box>
+        ))}
         {bodyRows}
         <Text color="gray">{frameBottom(width)}</Text>
       </Box>
