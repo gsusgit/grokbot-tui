@@ -91,16 +91,28 @@ export function attentionItems(
 
 export const SWITCH_HINT = "Ctrl+Shift+←/→ switch bots";
 export const SWITCH_HINT_SHORT = "Ctrl+Shift+←/→ switch";
+export const SWITCHER_HINT = "Ctrl+O bots";
 
 export type AttentionSegment = { text: string; tone: AttentionTone | "dim" };
 
 /**
  * Footer attention line as colored segments, fitted to `width` cells.
- * Nothing waiting: a quiet dim "Ctrl+Shift+←/→ switch bots".
- * Otherwise: "● Carmela needs you · ● Traktor 2 new · Ctrl+Shift+←/→ switch";
+ * Nothing waiting: a quiet dim "Ctrl+Shift+←/→ switch bots · Ctrl+O bots".
+ * Otherwise: "● Carmela needs you · ● Traktor 2 new · Ctrl+Shift+←/→ switch · Ctrl+O bots";
  * bots that do not fit collapse into a dim "+N".
+ * The Ctrl+O hint is dropped first when space runs out, leaving the rest as it was.
  */
 export function attentionSegments(items: readonly AttentionItem[], width: number): AttentionSegment[] {
+  const out = baseAttentionSegments(items, width);
+  const last = out[out.length - 1];
+  const hasSwitchHint = items.length === 0 ? last?.text === SWITCH_HINT : width >= 60;
+  const extra = " · " + SWITCHER_HINT;
+  const used = out.reduce((sum, segment) => sum + displayWidth(segment.text), 0);
+  if (hasSwitchHint && used + displayWidth(extra) <= width) out.push({ text: extra, tone: "dim" });
+  return out;
+}
+
+function baseAttentionSegments(items: readonly AttentionItem[], width: number): AttentionSegment[] {
   if (items.length === 0) return [{ text: fitText(SWITCH_HINT, Math.max(1, width)), tone: "dim" }];
   const sep = " · ";
   const hint: AttentionSegment = { text: SWITCH_HINT_SHORT, tone: "dim" };

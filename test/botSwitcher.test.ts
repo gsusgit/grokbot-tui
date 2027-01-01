@@ -111,8 +111,8 @@ function fakeStreams(columns = 80, rows = 26) {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
 
-function mount() {
-  const streams = fakeStreams();
+function mount(columns = 80) {
+  const streams = fakeStreams(columns);
   const turns = [{ id: "t1", role: "assistant", speaker: "Ada", text: "hello from Ada", timestampMs: Date.now() }];
   const client = new MockHostClient({ transcripts: { [ADA_ID]: turns as never } });
   const agent = { id: ADA_ID, name: "Ada", isGroup: false } as Agent;
@@ -163,6 +163,24 @@ test("Ctrl+O opens the switcher, typing filters, Enter opens the selected bot", 
     assert.equal(chat.lobby(), 0);
   } finally {
     chat.instance.unmount();
+  }
+});
+
+test("Ctrl+O hint appears only in the attention line, after the switch hint", async () => {
+  for (const columns of [80, 140]) {
+    const chat = mount(columns);
+    try {
+      await sleep(200);
+      const screen = chat.last();
+      const lines = screen.split("\n");
+      assert.equal(screen.split("Ctrl+O bots").length - 1, 1, screen);
+      assert.ok(lines.some((line) => /Ctrl\+Shift\+←\/→ switch( bots)? · Ctrl\+O bots/.test(line)), screen);
+      const footer = lines.find((line) => line.includes("Esc lobby"));
+      assert.ok(footer, screen);
+      assert.ok(!footer.includes("Ctrl+O"), footer);
+    } finally {
+      chat.instance.unmount();
+    }
   }
 });
 

@@ -10,6 +10,7 @@ import {
   switchableBots,
 } from "../src/tui/botSwitch.js";
 import { capitalizeLabel } from "../src/tui/presence.js";
+import { displayWidth } from "../src/tui/lobby.js";
 
 const bot = (id: string, extra: Partial<Agent> = {}): Agent => ({ id, name: id, isGroup: false, ...extra });
 
@@ -84,14 +85,16 @@ test("attentionItems lists other bots that need you or have unread, in lobby ord
 
 test("attentionSegments: quiet hint when nothing waits, colored items plus switch hint", () => {
   const plain = (segs: { text: string }[]) => segs.map((s) => s.text).join("");
-  assert.equal(plain(attentionSegments([], 80)), "Ctrl+Shift+←/→ switch bots");
+  assert.equal(plain(attentionSegments([], 80)), "Ctrl+Shift+←/→ switch bots · Ctrl+O bots");
+  assert.ok(attentionSegments([], 80).every((s) => s.tone === "dim"));
   const items = attentionItems(
     [bot("Carmela", { awaitingUser: true }), bot("Traktor", { unreadCount: 2 }), bot("me")],
     [],
     "me",
   );
   const segs = attentionSegments(items, 80);
-  assert.equal(plain(segs), "● Carmela needs you · ● Traktor 2 new · Ctrl+Shift+←/→ switch");
+  assert.equal(plain(segs), "● Carmela needs you · ● Traktor 2 new · Ctrl+Shift+←/→ switch · Ctrl+O bots");
+  assert.deepEqual(segs[segs.length - 1], { text: " · Ctrl+O bots", tone: "dim" });
   assert.deepEqual(
     segs.filter((s) => s.tone !== "dim").map((s) => s.tone),
     ["needs", "unread"],
@@ -99,6 +102,41 @@ test("attentionSegments: quiet hint when nothing waits, colored items plus switc
   const narrow = plain(attentionSegments(items, 30));
   assert.ok(narrow.length <= 30, narrow);
   assert.match(narrow, /\+1$/);
+});
+
+test("attentionSegments drops the Ctrl+O hint first on narrow widths", () => {
+  const plain = (segs: { text: string }[]) => segs.map((s) => s.text).join("");
+  assert.equal(plain(attentionSegments([], 40)), "Ctrl+Shift+←/→ switch bots · Ctrl+O bots");
+  assert.equal(plain(attentionSegments([], 39)), "Ctrl+Shift+←/→ switch bots");
+  assert.equal(plain(attentionSegments([], 26)), "Ctrl+Shift+←/→ switch bots");
+  assert.equal(plain(attentionSegments([], 25)), "Ctrl+Shift+←/→ switch bo…");
+
+  const items = attentionItems(
+    [bot("Carmela", { awaitingUser: true }), bot("Traktor", { unreadCount: 2 }), bot("me")],
+    [],
+    "me",
+  );
+  const full = "● Carmela needs you · ● Traktor 2 new · Ctrl+Shift+←/→ switch";
+  assert.equal(plain(attentionSegments(items, 75)), full + " · Ctrl+O bots");
+  assert.equal(plain(attentionSegments(items, 74)), full);
+  assert.equal(plain(attentionSegments(items, 61)), full);
+  for (const w of [59, 30]) {
+    const text = plain(attentionSegments(items, w));
+    assert.ok(!text.includes("Ctrl+"), text);
+  }
+  assert.equal(plain(attentionSegments(items, 60)), "● Carmela needs you · +1 · Ctrl+Shift+←/→ switch");
+
+  const long = attentionItems([bot("日本語のとても長いボットの名前です、これは表示しきれません", { awaitingUser: true }), bot("me")], [], "me");
+  for (const list of [[], items, long]) {
+    for (let w = 1; w <= 140; w++) {
+      const text = plain(attentionSegments(list, w));
+      if (w >= 30 || text.includes("Ctrl+O bots")) assert.ok(displayWidth(text) <= w, text);
+      if (text.includes("Ctrl+O bots")) {
+        assert.ok(text.endsWith(" · Ctrl+O bots"), text);
+        assert.ok(text.includes("Ctrl+Shift+←/→ switch"), text);
+      }
+    }
+  }
 });
 
 test("activeBots keeps the open chat, visited bots and bots with a status, in order", () => {
