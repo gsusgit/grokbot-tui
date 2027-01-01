@@ -18,6 +18,8 @@ import { Picker } from "./Picker.js";
 import { isCtrlKey } from "./keys.js";
 import { useExitConfirm } from "./useExitConfirm.js";
 import { EXIT_CONFIRM_HINT } from "./exitConfirm.js";
+import { WORDMARK } from "./lobby.js";
+import { WORKING_SPINNER_MS, workingSpinnerFrame } from "./presence.js";
 
 type Screen =
   | { name: "boot" }
@@ -86,22 +88,25 @@ function BootScreen({ note }: { note: string }) {
   const { columns, rows } = useWindowSize();
   const width = Math.max(40, columns || 80);
   const height = Math.max(12, rows || 24);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTick((value) => value + 1), WORKING_SPINNER_MS);
+    return () => clearInterval(timer);
+  }, []);
+  // Centered splash: GROK wordmark, then the working spinner with the boot step.
   return (
     <Box flexDirection="column" width={width} height={height} overflow="hidden">
-      <Box borderStyle="round" borderColor="cyan" paddingX={1} height={3} overflow="hidden">
-        <Text bold color="cyan">
-          Grok Bot
+      <Box flexDirection="column" flexGrow={1} alignItems="center" justifyContent="center" overflow="hidden">
+        {WORDMARK.map((line, i) => (
+          <Text key={i} bold>
+            {line}
+          </Text>
+        ))}
+        <Text> </Text>
+        <Text wrap="truncate">
+          <Text color="yellow">{workingSpinnerFrame(tick)} </Text>
+          <Text dimColor>{note}</Text>
         </Text>
-      </Box>
-      <Box
-        flexDirection="column"
-        borderStyle="round"
-        borderColor="gray"
-        paddingX={1}
-        flexGrow={1}
-        overflow="hidden"
-      >
-        <Text dimColor>{note}</Text>
       </Box>
       {exitConfirm.armed ? (
         <Box paddingX={1} height={1}>
