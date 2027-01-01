@@ -260,12 +260,15 @@ export function App({ config, token, mock }: Props) {
 
   return (
     <Chat
+      key={screen.agent.id}
       client={client}
       agent={screen.agent}
       roster={agents}
+      sections={sections}
       timeoutMs={config.waitTimeoutMs}
       pollMs={config.pollIntervalMs}
       onRoster={handleRoster}
+      onSelectBot={(agent) => setScreen({ name: "chat", agent })}
       onSwitch={() => {
         setScreen({ name: "picker" });
         if (client.getSidebarSections) {

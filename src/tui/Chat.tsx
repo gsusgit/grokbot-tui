@@ -2,13 +2,14 @@ import { Box, Text, useApp, useInput, useStdout, useWindowSize } from "ink";
 import { setTimeout as delay } from "node:timers/promises";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  applyReadMarks,
   loadReadMarks,
   noteRead,
   rosterMarker,
   saveReadMarks,
   transcriptTailId,
 } from "../client/readState.js";
-import type { Agent, ChatTurn, HostClient } from "../client/types.js";
+import type { Agent, ChatTurn, HostClient, SidebarSection } from "../client/types.js";
 import { HostClientError } from "../client/types.js";
 import { errorMessage } from "../redact.js";
 import { ROSTER_LIVE_POLL_MS } from "./presence.js";
@@ -68,6 +69,15 @@ import { EXIT_CONFIRM_HINT } from "./exitConfirm.js";
 import { useExitConfirm } from "./useExitConfirm.js";
 import { activeQuestionAtBottom, moveQuestionFocus } from "./questionNav.js";
 import { cursorCellStyle, useCursorBlink } from "./cursorBlink.js";
+import {
+  attentionItems,
+  attentionSegments,
+  botCycleDirection,
+  botJumpNumber,
+  cycleBot,
+  jumpBot,
+  switchableBots,
+} from "./botSwitch.js";
 
 /**
  * Prompt cursor cell. Owns the blink timer so each blink only re-renders this
@@ -114,6 +124,7 @@ import { insertPastedImagePath, readClipboardPaste } from "./clipboard.js";
 import { answeringMemberNames, memberListLabel, sameRoster } from "./roster.js";
 import {
   activityLineRows,
+  capitalizeLabel,
   chatPresence,
   cornerStatus,
   cornerToneColor,
@@ -137,7 +148,11 @@ type Props = {
   timeoutMs?: number;
   pollMs?: number;
   onRoster?: (agents: Agent[]) => void;
+  /** Sidebar sections, so bot switching follows the lobby order. */
+  sections?: SidebarSection[];
   onSwitch: () => void;
+  /** Open another bot directly, as if it had been picked in the lobby. */
+  onSelectBot?: (agent: Agent) => void;
 };
 
 type Status =
@@ -199,17 +214,34 @@ function clippedPictureLabel(row: TranscriptRow, firstVisible: boolean): string 
 
 type UserBlock = Pick<UserBlockTheme, "background" | "promptBackground" | "promptBorder" | "accent" | "foreground" | "sender" | "spanColors">;
 
+/** Chevron that marks the first content row of each of your messages (same glyph the prompt used). */
+export const USER_CHEVRON = "❯";
+
 /**
- * User turns render as an OpenCode-style background block: no left bar,
- * 2 columns of padding on each side, painted with the Omarchy theme color.
+ * User turns render as an OpenCode-style background block, 2 columns of padding
+ * on each side, painted with the Omarchy theme color. The left padding holds a
+ * `❯` chevron on the message's first content row, so your messages are easy to
+ * spot; the text column is unchanged and wrapped lines stay aligned under it.
  * Bot turns stay plain on the terminal background.
  */
-function withUserBlock(row: TranscriptRow, node: ReactNode, key: string, theme: UserBlock): ReactNode {
+function withUserBlock(
+  row: TranscriptRow,
+  node: ReactNode,
+  key: string,
+  theme: UserBlock,
+  chevron: boolean,
+): ReactNode {
   if (row.role !== "user" || row.kind === "empty") return node;
   return (
     <Box key={key} flexDirection="row" width="100%" flexShrink={0} backgroundColor={theme.background}>
       <Box width={USER_BLOCK_PAD_X} flexShrink={0}>
-        <Text backgroundColor={theme.background}>{" ".repeat(USER_BLOCK_PAD_X)}</Text>
+        {chevron ? (
+          <Text color={theme.accent} backgroundColor={theme.background}>
+            {USER_CHEVRON + " "}
+          </Text>
+        ) : (
+          <Text backgroundColor={theme.background}>{" ".repeat(USER_BLOCK_PAD_X)}</Text>
+        )}
       </Box>
       <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">
         {node}
@@ -225,9 +257,27 @@ function withUserBlock(row: TranscriptRow, node: ReactNode, key: string, theme: 
 function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserBlock): ReactNode[] {
   const out: React.ReactNode[] = [];
   const owner: TranscriptRow[] = [];
+  const chevrons: boolean[] = [];
+  // First content row of each user block gets the chevron (not the blank pad rows).
+  let userBlockOpen = false;
+  let chevronPending = false;
   const push = (node: ReactNode, ownerRow: TranscriptRow) => {
     out.push(node);
     owner.push(ownerRow);
+    const inBlock = ownerRow.role === "user" && ownerRow.kind !== "empty";
+    if (!inBlock) {
+      userBlockOpen = false;
+      chevronPending = false;
+      chevrons.push(false);
+      return;
+    }
+    if (!userBlockOpen) {
+      userBlockOpen = true;
+      chevronPending = true;
+    }
+    const mark = chevronPending && ownerRow.kind !== "pad";
+    if (mark) chevronPending = false;
+    chevrons.push(mark);
   };
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -322,7 +372,7 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
       row,
     );
   }
-  return out.map((node, k) => withUserBlock(owner[k]!, node, `block-${k}`, theme));
+  return out.map((node, k) => withUserBlock(owner[k]!, node, `block-${k}`, theme, chevrons[k] === true));
 }
 
 export function Chat({
@@ -332,7 +382,9 @@ export function Chat({
   timeoutMs,
   pollMs = DEFAULT_POLL_MS,
   onRoster,
+  sections = [],
   onSwitch,
+  onSelectBot,
 }: Props) {
   const { exit } = useApp();
   const exitConfirm = useExitConfirm(exit);
@@ -359,6 +411,10 @@ export function Chat({
   const rosterDelayAbortRef = useRef<AbortController | null>(null);
   const onRosterRef = useRef(onRoster);
   onRosterRef.current = onRoster;
+  const onSelectBotRef = useRef(onSelectBot);
+  onSelectBotRef.current = onSelectBot;
+  const sectionsRef = useRef(sections);
+  sectionsRef.current = sections;
   const transcriptRevisionRef = useRef(0);
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -897,6 +953,19 @@ export function Chat({
       toggleSelectMode();
       return;
     }
+    {
+      const direction = botCycleDirection(input, key);
+      const jump = direction == null ? botJumpNumber(input, key) : null;
+      if (direction != null || jump != null) {
+        const list = switchableBots(liveRosterRef.current, sectionsRef.current);
+        const target =
+          direction != null
+            ? cycleBot(list, agentRef.current.id, direction)
+            : jumpBot(list, agentRef.current.id, jump!);
+        if (target) onSelectBotRef.current?.(target);
+        return;
+      }
+    }
     if (isAltKey(input, key, "c")) {
       const draftText = draftRef.current.text;
       if (draftText.length > 0) copyText(draftText, "prompt");
@@ -1081,24 +1150,16 @@ export function Chat({
       </Box>
 
       {presence.kind !== "idle" ? (
-        <Box
-          height={1}
-          marginX={1}
-          marginTop={1}
-          marginBottom={1}
-          paddingX={USER_BLOCK_PAD_X}
-          overflow="hidden"
-          flexShrink={0}
-        >
+        <Box height={1} marginX={1} marginTop={1} marginBottom={1} overflow="hidden" flexShrink={0}>
           <Text wrap="truncate">
             {presence.kind === "needs-you" ? (
               <Text color="red" bold>
-                ● {presence.text}
+                ● {capitalizeLabel(presence.text)}
               </Text>
             ) : (
               <>
                 <WorkingSpinner />
-                <Text color="yellow">{presence.text}</Text>
+                <Text color="yellow">{capitalizeLabel(presence.text)}</Text>
               </>
             )}
           </Text>
@@ -1164,19 +1225,43 @@ export function Chat({
 
       <Box height={1} marginTop={1} overflow="hidden" paddingX={1}>
         {exitConfirm.armed ? (
-          <Text color="red" bold>
+          <Text color="red" bold wrap="truncate">
             {EXIT_CONFIRM_HINT}
           </Text>
         ) : notice ? (
-          <Text color={userBlock.accent}>{notice}</Text>
+          <Text color={userBlock.accent} wrap="truncate">{notice}</Text>
         ) : selectMode ? (
-          <Text dimColor>
+          <Text dimColor wrap="truncate">
             <Text color="yellow">select mode</Text>
             {" · drag to select · F2 / Alt+S back · " + FOOTER_HINT}
           </Text>
         ) : (
-          <Text dimColor>{FOOTER_HINT}</Text>
+          <Text dimColor wrap="truncate">
+            {FOOTER_HINT}
+          </Text>
         )}
+      </Box>
+
+      {/* Always one row, so the layout does not jump when another bot needs you. */}
+      <Box height={1} overflow="hidden" paddingX={1}>
+        <Text wrap="truncate">
+          {attentionSegments(
+            attentionItems(
+              applyReadMarks(liveRoster, loadReadMarks(client.rosterCacheKey ?? client.source)),
+              sections,
+              agentId,
+            ),
+            Math.max(1, width - 2),
+          ).map((segment, i) => (
+            <Text
+              key={i}
+              color={segment.tone === "needs" ? "yellow" : segment.tone === "unread" ? "magenta" : undefined}
+              dimColor={segment.tone === "dim"}
+            >
+              {segment.text}
+            </Text>
+          ))}
+        </Text>
       </Box>
     </Box>
   );

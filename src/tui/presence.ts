@@ -213,6 +213,24 @@ export function cornerToneColor(tone: CornerTone, accent: string): string | unde
 }
 
 
+/**
+ * Working / needs-you label with the first letter uppercased, so a bot's own
+ * progress phrase ("mejorando el auto-tagger") reads as a sentence.
+ * Leading non-letters (quotes, bullets, digits) are skipped; the rest is untouched.
+ */
+export function capitalizeLabel(text: string): string {
+  const chars = [...text];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i]!;
+    if (/\p{L}/u.test(ch)) {
+      const upper = ch.toLocaleUpperCase();
+      if (upper !== ch) chars[i] = upper;
+      return chars.join("");
+    }
+  }
+  return text;
+}
+
 export function activityLineRows(presence: ChatPresence): number {
   return presence.kind === "idle" ? 0 : ACTIVITY_LINE_ROWS;
 }

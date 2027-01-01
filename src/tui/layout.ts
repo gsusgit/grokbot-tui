@@ -450,6 +450,9 @@ export function transcriptPadBottom(_answering: boolean): number {
 /** Rows the answering indicator takes: one blank above, the line, one blank below. */
 export const ANSWERING_INDICATOR_ROWS = 3;
 
+/** Always-present line under the quick-command hints: other bots that need you / have unread messages. */
+export const FOOTER_ATTENTION_ROWS = 1;
+
 export const HEADER_ROWS = 3;
 export const COMPOSE_PAD_Y = 1;
 
@@ -457,8 +460,9 @@ export function chromeRows(composeInner = MIN_COMPOSE_INNER, activityRows = 0): 
   const inner = Math.max(MIN_COMPOSE_INNER, composeInner);
   // header (two wordmark lines + thin rule = 3) + borderless prompt block (inner lines + 1 pad row above and below) + footer (1)
   // +1 blank row between the prompt block and the footer hints
+  // + FOOTER_ATTENTION_ROWS: the other-bots attention line under the footer hints
   // + activityRows: the working / needs-you line directly above the prompt, when shown
-  return HEADER_ROWS + (inner + 2 * COMPOSE_PAD_Y) + 1 + 1 + Math.max(0, activityRows);
+  return HEADER_ROWS + (inner + 2 * COMPOSE_PAD_Y) + 1 + 1 + FOOTER_ATTENTION_ROWS + Math.max(0, activityRows);
 }
 
 export function transcriptInnerHeight(

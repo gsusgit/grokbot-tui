@@ -193,6 +193,8 @@ test("Up/Down move the prompt caret and do not scroll the transcript; PageUp sti
     await sleep(40);
     chat.send("second");
     await sleep(60);
+    // The extra prompt line shrinks the transcript by one row, which can move the top line.
+    const topMultiline = firstVisibleTurn();
     chat.send("\x1b[A"); // Up one line, column preserved (end of "second" = col 6 -> end of "hello")
     await sleep(60);
     let rows = promptRows(chat.last()).map(stripAnsi);
@@ -207,7 +209,7 @@ test("Up/Down move the prompt caret and do not scroll the transcript; PageUp sti
     chat.send("\x1b[B"); // Already on last line -> end of line
     await sleep(60);
     assert.match(promptRows(chat.last())[2]!, /second\x1b\[7m \x1b\[27m/);
-    assert.equal(firstVisibleTurn(), topBefore, "multiline Up/Down do not scroll");
+    assert.equal(firstVisibleTurn(), topMultiline, "multiline Up/Down do not scroll");
     void caretRow;
 
     chat.send("\x1b[5~"); // PageUp
