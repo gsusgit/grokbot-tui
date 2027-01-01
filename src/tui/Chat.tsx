@@ -62,6 +62,7 @@ import {
 } from "./mentions.js";
 import { isCtrlKey } from "./keys.js";
 import { onF2 } from "./functionKeys.js";
+import { WORDMARK } from "./lobby.js";
 import { latestMessageText, writeClipboardText } from "./clipboardCopy.js";
 import { EXIT_CONFIRM_HINT } from "./exitConfirm.js";
 import { useExitConfirm } from "./useExitConfirm.js";
@@ -1002,17 +1003,10 @@ export function Chat({
   return (
     <Box flexDirection="column" width={width} height={height} overflow="hidden">
       <Box flexDirection="column" height={HEADER_ROWS} paddingX={1} overflow="hidden" flexShrink={0}>
+        {/* GROK wordmark on the left; status top-right, bot name bottom-right. */}
         <Box justifyContent="space-between" height={1} overflow="hidden">
-          <Text wrap="truncate">
-            <Text bold color={userBlock.accent}>
-              {displayName}
-            </Text>
-            {headerMembers ? (
-              <Text dimColor>
-                {"  "}
-                {headerMembers}
-              </Text>
-            ) : null}
+          <Text bold wrap="truncate">
+            {WORDMARK[0]}
           </Text>
           <Text>
             <Text color={cornerColor} dimColor={corner.tone === "dim"} bold={corner.tone === "warning" || corner.tone === "danger"}>
@@ -1025,6 +1019,22 @@ export function Chat({
             >
               {" "}
               {corner.label}
+            </Text>
+          </Text>
+        </Box>
+        <Box justifyContent="space-between" height={1} overflow="hidden">
+          <Text bold wrap="truncate">
+            {WORDMARK[1]}
+          </Text>
+          <Text wrap="truncate">
+            {headerMembers ? (
+              <Text dimColor>
+                {headerMembers}
+                {"  "}
+              </Text>
+            ) : null}
+            <Text bold color={userBlock.accent}>
+              {displayName}
             </Text>
           </Text>
         </Box>

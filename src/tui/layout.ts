@@ -450,12 +450,12 @@ export function transcriptPadBottom(_answering: boolean): number {
 /** Rows the answering indicator takes: one blank above, the line, one blank below. */
 export const ANSWERING_INDICATOR_ROWS = 3;
 
-export const HEADER_ROWS = 2;
+export const HEADER_ROWS = 3;
 export const COMPOSE_PAD_Y = 1;
 
 export function chromeRows(composeInner = MIN_COMPOSE_INNER, activityRows = 0): number {
   const inner = Math.max(MIN_COMPOSE_INNER, composeInner);
-  // header (name line + thin rule = 2) + borderless prompt block (inner lines + 1 pad row above and below) + footer (1)
+  // header (two wordmark lines + thin rule = 3) + borderless prompt block (inner lines + 1 pad row above and below) + footer (1)
   // +1 blank row between the prompt block and the footer hints
   // + activityRows: the working / needs-you line directly above the prompt, when shown
   return HEADER_ROWS + (inner + 2 * COMPOSE_PAD_Y) + 1 + 1 + Math.max(0, activityRows);
