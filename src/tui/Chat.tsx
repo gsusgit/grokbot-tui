@@ -376,7 +376,8 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
         backgroundColor={bg}
         wrap="truncate"
       >
-        {row.text}
+        {/* Blank rows (paragraph gaps) need a space: Ink gives an empty <Text> zero height. */}
+        {row.text.length === 0 ? " " : row.text}
       </Text>,
       row,
     );

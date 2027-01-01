@@ -22,7 +22,6 @@ test("plain text renders exactly like wrapText at any width", () => {
     "",
     "x".repeat(50),
     "one two three four five six",
-    "multi\n\nlines\n",
     "path /usr/bin/foo --flag=1",
     "snake_case and 2 * 3 * 4",
     "#hashtag",
@@ -31,6 +30,19 @@ test("plain text renders exactly like wrapText at any width", () => {
   for (const s of samples) {
     for (const w of [1, 3, 5, 8, 12, 20, 40]) {
       assert.deepEqual(texts(s, w), wrapText(s, w), `${JSON.stringify(s)} @ ${w}`);
+    }
+  }
+});
+
+test("plain text renders like wrapText, except blank lines at the edges and repeated blank lines", () => {
+  const samples = ["multi\n\nlines\n", "\n\nlead", "a\n\n\n\nb", "trail\n\n"];
+  for (const s of samples) {
+    for (const w of [5, 8, 20, 40]) {
+      const expected = wrapText(s, w);
+      while (expected.length > 1 && expected[0] === "") expected.shift();
+      while (expected.length > 1 && expected[expected.length - 1] === "") expected.pop();
+      const collapsed = expected.filter((l, i) => !(l === "" && expected[i - 1] === ""));
+      assert.deepEqual(texts(s, w), collapsed, JSON.stringify(s) + " @ " + w);
     }
   }
 });
@@ -203,4 +215,73 @@ test("cards stay verbatim even if they contain Markdown-looking text", () => {
   const shown = rows.map((r) => r.text).join("\n");
   assert.match(shown, /\*\*Alpha\*\*/);
   assert.match(shown, /`Beta`/);
+});
+
+const botTexts = (src: string, role: "assistant" | "user" = "assistant") =>
+  turnsToRows([{ id: "1", role, speaker: role === "user" ? "you" : "assistant", text: src }], 80, "Bot")
+    .filter((r) => r.kind === "body")
+    .map((r) => r.text);
+
+test("bot paragraphs separated by a blank line keep exactly one blank line between them", () => {
+  assert.deepEqual(botTexts("Primer párrafo con punto y aparte.\n\nSegundo párrafo aquí.\n\nTercero."), [
+    "Primer párrafo con punto y aparte.",
+    "",
+    "Segundo párrafo aquí.",
+    "",
+    "Tercero.",
+  ]);
+});
+
+test("bot lines ending in sentence punctuation followed by a single newline become separate paragraphs", () => {
+  assert.deepEqual(botTexts("Primer párrafo con punto y aparte.\nSegundo párrafo aquí.\n¿Tercero?\nCuarto!\nQuinto"), [
+    "Primer párrafo con punto y aparte.",
+    "",
+    "Segundo párrafo aquí.",
+    "",
+    "¿Tercero?",
+    "",
+    "Cuarto!",
+    "",
+    "Quinto",
+  ]);
+  assert.deepEqual(botTexts("una línea que sigue\nen la siguiente sin punto"), [
+    "una línea que sigue",
+    "en la siguiente sin punto",
+  ]);
+});
+
+test("bot messages have no blank lines at the start or end, and repeated blanks collapse to one", () => {
+  assert.deepEqual(botTexts("\n\nEmpieza.\n\n\n\nTermina.\n\n"), ["Empieza.", "", "Termina."]);
+});
+
+test("bot paragraphs are separated from lists, code and headings by one blank line", () => {
+  assert.deepEqual(botTexts("Intro:\n- uno\n- dos\n\n- tres\n\nFin."), [
+    "Intro:",
+    "",
+    "• uno",
+    "• dos",
+    "",
+    "• tres",
+    "",
+    "Fin.",
+  ]);
+  assert.deepEqual(botTexts("Antes.\n```\na\n\nb\n```\nDespués."), [
+    "Antes.",
+    "",
+    "╭─",
+    "│ a",
+    "│ ",
+    "│ b",
+    "╰─",
+    "",
+    "Después.",
+  ]);
+  assert.deepEqual(botTexts("# Título\nTexto debajo.\n\nOtro."), ["Título", "", "Texto debajo.", "", "Otro."]);
+  // Blank lines inside code are kept as written.
+  assert.deepEqual(botTexts("```\na\n\n\nb\n```"), ["╭─", "│ a", "│ ", "│ ", "│ b", "╰─"]);
+});
+
+test("user messages keep single newlines as written", () => {
+  assert.deepEqual(botTexts("Primer párrafo.\nSegundo párrafo.", "user"), ["Primer párrafo.", "Segundo párrafo."]);
+  assert.deepEqual(botTexts("Uno.\n\nDos.", "user"), ["Uno.", "", "Dos."]);
 });

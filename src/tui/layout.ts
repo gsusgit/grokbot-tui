@@ -253,7 +253,7 @@ export function turnsToRows(
       const decorated = decorateCard ? decorateQuestionLines(cardLines, focus.index) : null;
       const lines: Array<{ text: string; spans?: MdSpan[]; focused?: boolean }> = turn.card
         ? decorated ?? cardLines.map((text) => ({ text }))
-        : renderMarkdown(bodyText, turnWidth);
+        : renderMarkdown(bodyText, turnWidth, { splitSentenceLines: !isUser });
       const styled = !turn.card && hasStyling(lines as ReturnType<typeof renderMarkdown>);
       for (const line of lines) {
         pending.push({

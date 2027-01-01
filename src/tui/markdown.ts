@@ -553,10 +553,135 @@ function renderTableStacked(rows: string[][], width: number): MdLine[] {
   return lines;
 }
 
+/* ------------------------------------------------------------------ */
+/* Paragraph spacing                                                   */
+/* ------------------------------------------------------------------ */
+
+type BlockKind = "para" | "list" | "heading" | "quote" | "table" | "hr" | "code";
+
+/** Sentence-ending punctuation, allowing closing quotes/brackets and emphasis markers after it. */
+const SENTENCE_END_RE = /[.!?:\u2026]["'\u201d\u2019\u00bb)\]*_~`]*$/u;
+
+function endsSentence(line: string): boolean {
+  return SENTENCE_END_RE.test(line.trimEnd());
+}
+
+function blockKind(lines: string[], i: number): BlockKind {
+  const line = lines[i]!;
+  if (FENCE_RE.test(line)) return "code";
+  if (HR_RE.test(line)) return "hr";
+  if (HEADING_RE.test(line) && line.trim().startsWith("#")) return "heading";
+  if (QUOTE_RE.test(line)) return "quote";
+  if (UL_RE.test(line) || OL_RE.test(line)) return "list";
+  if (
+    isTableRow(line) &&
+    i + 1 < lines.length &&
+    TABLE_SEP_RE.test(lines[i + 1]!) &&
+    lines[i + 1]!.includes("-")
+  ) {
+    return "table";
+  }
+  return "para";
+}
+
+/**
+ * Whether a single newline between two adjacent content lines reads as a
+ * paragraph break ("punto y aparte") and deserves a blank line.
+ */
+function separatesBlocks(prevKind: BlockKind, prevLine: string, kind: BlockKind, line: string): boolean {
+  if (prevKind === "list" && kind === "list") return false;
+  if (prevKind === "quote" && kind === "quote") return false;
+  if (prevKind === "table" && kind === "table") return false;
+  // Indented continuation of a list item.
+  if (prevKind === "list" && kind === "para" && /^\s{2,}\S/.test(line)) return false;
+  if (prevKind === "para" && kind === "para") return endsSentence(prevLine);
+  // An unindented line after a list item continues it unless the item finished a sentence.
+  if (prevKind === "list" && kind === "para") return endsSentence(prevLine);
+  return true;
+}
+
+/**
+ * Normalise block spacing: exactly one blank line between paragraphs (and
+ * between a paragraph and a neighbouring block), none at the start or end.
+ * With splitSentences, a single newline after sentence-ending punctuation
+ * also counts as a paragraph break. Fenced code is copied verbatim.
+ */
+export function normalizeParagraphSpacing(text: string, splitSentences: boolean): string {
+  const lines = text.split("\n");
+  const out: string[] = [];
+  let pendingBlank = false;
+  let prevKind: BlockKind | null = null;
+  let prevLine = "";
+  let i = 0;
+  const emitContent = (kind: BlockKind, line: string, chunk: string[]) => {
+    if (out.length > 0) {
+      const separate =
+        pendingBlank || (splitSentences && prevKind != null && separatesBlocks(prevKind, prevLine, kind, line));
+      if (separate) out.push("");
+    }
+    out.push(...chunk);
+    pendingBlank = false;
+    prevKind = kind;
+    prevLine = line;
+  };
+  while (i < lines.length) {
+    const line = lines[i]!;
+    const fence = FENCE_RE.exec(line);
+    if (fence) {
+      const marker = fence[1]!;
+      const chunk = [line];
+      i++;
+      const fenceChar = marker[0] === "`" ? "`" : "~";
+      const closeRe = new RegExp("^ {0,3}" + fenceChar + "{" + marker.length + ",}\\s*$");
+      while (i < lines.length && !closeRe.test(lines[i]!)) {
+        chunk.push(lines[i]!);
+        i++;
+      }
+      if (i < lines.length) {
+        chunk.push(lines[i]!);
+        i++;
+      }
+      emitContent("code", line, chunk);
+      continue;
+    }
+    if (line.trim().length === 0) {
+      pendingBlank = true;
+      i++;
+      continue;
+    }
+    let kind = blockKind(lines, i);
+    if (kind === "para" && prevKind === "table" && !pendingBlank && isTableRow(line)) kind = "table";
+    if (kind === "table") {
+      const chunk = [line, lines[i + 1]!];
+      i += 2;
+      while (
+        i < lines.length &&
+        isTableRow(lines[i]!) &&
+        !FENCE_RE.test(lines[i]!) &&
+        lines[i]!.trim().length > 0
+      ) {
+        chunk.push(lines[i]!);
+        i++;
+      }
+      emitContent("table", chunk[chunk.length - 1]!, chunk);
+      continue;
+    }
+    emitContent(kind, line, [line]);
+    i++;
+  }
+  return out.join("\n");
+}
+
+
 /** Render Markdown `text` into styled terminal rows no wider than `width`. */
-export function renderMarkdown(text: string, width: number): MdLine[] {
+export function renderMarkdown(
+  text: string,
+  width: number,
+  options: { splitSentenceLines?: boolean } = {},
+): MdLine[] {
   const w = Math.max(1, width);
-  const src = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+  const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const src = normalizeParagraphSpacing(normalized, options.splitSentenceLines === true).split("\n");
   const out: MdLine[] = [];
   let i = 0;
 
