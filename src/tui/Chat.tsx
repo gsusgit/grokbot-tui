@@ -378,6 +378,11 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
 /** Unsent prompt per bot, so switching bots does not lose what you were typing. */
 const draftsByAgent = new Map<string, Draft>();
 
+/** Forget all saved drafts (tests). */
+export function clearChatDrafts(): void {
+  draftsByAgent.clear();
+}
+
 export function Chat({
   client,
   agent,

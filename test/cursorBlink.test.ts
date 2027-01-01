@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 import React from "react";
 import chalk from "chalk";
 import { render } from "ink";
 import { MockHostClient, ADA_ID } from "../src/client/mock.ts";
-import { Chat } from "../src/tui/Chat.tsx";
+import { Chat, clearChatDrafts } from "../src/tui/Chat.tsx";
 import { CURSOR_BLINK_MS, cursorCellStyle } from "../src/tui/cursorBlink.ts";
 import { loadUserBlockTheme } from "../src/tui/theme.ts";
+
+beforeEach(() => clearChatDrafts());
 
 // The shell may run tests with NO_COLOR=1; force colours so inverse/background codes are emitted.
 chalk.level = 3;

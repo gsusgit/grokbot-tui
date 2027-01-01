@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 import React from "react";
 import chalk from "chalk";
 import { render } from "ink";
 import { MockHostClient, ADA_ID } from "../src/client/mock.ts";
 import type { Agent, ChatTurn } from "../src/client/types.ts";
-import { Chat } from "../src/tui/Chat.tsx";
+import { Chat, clearChatDrafts } from "../src/tui/Chat.tsx";
 import { Picker } from "../src/tui/Picker.tsx";
 import { parseChatCommand } from "../src/tui/commands.ts";
 import {
@@ -19,6 +19,8 @@ import { exitConfirmActive, pressExitConfirm, EXIT_CONFIRM_MS } from "../src/tui
 import { latestMessageText, osc52Sequence, writeClipboardText } from "../src/tui/clipboardCopy.ts";
 import { extractF2, onF2 } from "../src/tui/functionKeys.ts";
 import { DISABLE_MOUSE, ENABLE_MOUSE } from "../src/tui/mouse.ts";
+
+beforeEach(() => clearChatDrafts());
 
 chalk.level = 3;
 
