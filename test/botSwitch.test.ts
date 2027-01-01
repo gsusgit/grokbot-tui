@@ -54,11 +54,12 @@ test("cycleBot walks lobby order and wraps; hidden current starts at the ends", 
   assert.equal(cycleBot([], "a", 1), undefined);
 });
 
-test("Ctrl+Left / Ctrl+Right are detected; plain and Alt arrows are not", () => {
-  assert.equal(botCycleDirection("\x1b[1;5D", { ctrl: true, leftArrow: true }), -1);
-  assert.equal(botCycleDirection("\x1b[1;5C", { ctrl: true, rightArrow: true }), 1);
-  assert.equal(botCycleDirection("[1;5D", {}), -1);
-  assert.equal(botCycleDirection("\x1b[1;5:1C", {}), 1);
+test("Ctrl+Shift+Left / Ctrl+Shift+Right are detected; Ctrl, plain and Alt arrows are not", () => {
+  assert.equal(botCycleDirection("\x1b[1;6D", { ctrl: true, shift: true, leftArrow: true }), -1);
+  assert.equal(botCycleDirection("\x1b[1;6C", { ctrl: true, shift: true, rightArrow: true }), 1);
+  assert.equal(botCycleDirection("[1;6D", {}), -1);
+  assert.equal(botCycleDirection("\x1b[1;6:1C", {}), 1);
+  assert.equal(botCycleDirection("\x1b[1;5D", { ctrl: true, leftArrow: true }), null);
   assert.equal(botCycleDirection("\x1b[D", { leftArrow: true }), null);
   assert.equal(botCycleDirection("\x1b[1;3D", { meta: true, leftArrow: true }), null);
 });
@@ -83,14 +84,14 @@ test("attentionItems lists other bots that need you or have unread, in lobby ord
 
 test("attentionSegments: quiet hint when nothing waits, colored items plus switch hint", () => {
   const plain = (segs: { text: string }[]) => segs.map((s) => s.text).join("");
-  assert.equal(plain(attentionSegments([], 80)), "Ctrl+←/→ switch bots");
+  assert.equal(plain(attentionSegments([], 80)), "Ctrl+Shift+←/→ switch bots");
   const items = attentionItems(
     [bot("Carmela", { awaitingUser: true }), bot("Traktor", { unreadCount: 2 }), bot("me")],
     [],
     "me",
   );
   const segs = attentionSegments(items, 80);
-  assert.equal(plain(segs), "● Carmela needs you · ● Traktor 2 new · Ctrl+←/→ switch");
+  assert.equal(plain(segs), "● Carmela needs you · ● Traktor 2 new · Ctrl+Shift+←/→ switch");
   assert.deepEqual(
     segs.filter((s) => s.tone !== "dim").map((s) => s.tone),
     ["needs", "unread"],

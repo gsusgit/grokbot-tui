@@ -11,11 +11,11 @@ export function switchableBots(agents: readonly Agent[], sections: readonly Side
   return pickerItems([...agents], sections).filter((agent) => agent.isHiddenFromSidebar !== true);
 }
 
-/** Bots opened in this TUI session; they stay in the Ctrl+←/→ cycle. */
+/** Bots opened in this TUI session; they stay in the Ctrl+Shift+←/→ cycle. */
 export const visitedBots = new Set<string>();
 
 /**
- * Active bots for Ctrl+←/→: the open chat, bots opened this session, and bots
+ * Active bots for Ctrl+Shift+←/→: the open chat, bots opened this session, and bots
  * that need you, are working or have unread messages. Lobby order is kept.
  */
 export function activeBots(
@@ -42,15 +42,16 @@ export function cycleBot(list: readonly Agent[], currentId: string, direction: 1
 type KeyFlags = { ctrl?: boolean; meta?: boolean; shift?: boolean; leftArrow?: boolean; rightArrow?: boolean };
 
 /**
- * Ctrl+Left / Ctrl+Right: previous / next bot. (Alt+arrows and Alt+digits are
- * taken by tmux.) Legacy terminals send ESC [ 1 ; 5 D|C (Ink: ctrl + arrow);
- * kitty / csi-u may add an event type: ESC [ 1 ; 5 : 1 D.
+ * Ctrl+Shift+Left / Ctrl+Shift+Right: previous / next bot. (Alt+arrows and
+ * Alt+digits are taken by tmux; Ctrl+arrows move by word in the prompt.)
+ * Legacy terminals send ESC [ 1 ; 6 D|C (Ink: ctrl + shift + arrow);
+ * kitty / csi-u may add an event type: ESC [ 1 ; 6 : 1 D.
  */
 export function botCycleDirection(input: string, key: KeyFlags): 1 | -1 | null {
-  if (key.meta || key.shift) return null;
-  const seq = /^(?:\x1b)?\[1;5(?::\d+)?([DC])$/.exec(input);
+  if (key.meta) return null;
+  const seq = /^(?:\x1b)?\[1;6(?::\d+)?([DC])$/.exec(input);
   if (seq) return seq[1] === "D" ? -1 : 1;
-  if (!key.ctrl) return null;
+  if (!key.ctrl || !key.shift) return null;
   if (key.leftArrow) return -1;
   if (key.rightArrow) return 1;
   return null;
@@ -88,15 +89,15 @@ export function attentionItems(
   return out;
 }
 
-export const SWITCH_HINT = "Ctrl+←/→ switch bots";
-export const SWITCH_HINT_SHORT = "Ctrl+←/→ switch";
+export const SWITCH_HINT = "Ctrl+Shift+←/→ switch bots";
+export const SWITCH_HINT_SHORT = "Ctrl+Shift+←/→ switch";
 
 export type AttentionSegment = { text: string; tone: AttentionTone | "dim" };
 
 /**
  * Footer attention line as colored segments, fitted to `width` cells.
- * Nothing waiting: a quiet dim "Ctrl+←/→ switch bots".
- * Otherwise: "● Carmela needs you · ● Traktor 2 new · Ctrl+←/→ switch";
+ * Nothing waiting: a quiet dim "Ctrl+Shift+←/→ switch bots".
+ * Otherwise: "● Carmela needs you · ● Traktor 2 new · Ctrl+Shift+←/→ switch";
  * bots that do not fit collapse into a dim "+N".
  */
 export function attentionSegments(items: readonly AttentionItem[], width: number): AttentionSegment[] {
