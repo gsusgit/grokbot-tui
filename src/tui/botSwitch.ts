@@ -24,38 +24,20 @@ export function cycleBot(list: readonly Agent[], currentId: string, direction: 1
   return list[(at + direction + list.length) % list.length];
 }
 
-/** Alt+1..9: the Nth bot in lobby order (1-based). Undefined if out of range or already open. */
-export function jumpBot(list: readonly Agent[], currentId: string, n: number): Agent | undefined {
-  const target = list[n - 1];
-  if (!target || target.id === currentId) return undefined;
-  return target;
-}
-
 type KeyFlags = { ctrl?: boolean; meta?: boolean; shift?: boolean; leftArrow?: boolean; rightArrow?: boolean };
 
 /**
- * Alt+Left / Alt+Right: previous / next bot.
- * Legacy terminals send ESC [ 1 ; 3 D|C (Ink: meta + arrow); kitty / tmux
- * csi-u send ESC [ 1 ; 3 D too or ESC [ 1 ; 3 : 1 D. Also accept ESC ESC [ D.
+ * Ctrl+Left / Ctrl+Right: previous / next bot. (Alt+arrows and Alt+digits are
+ * taken by tmux.) Legacy terminals send ESC [ 1 ; 5 D|C (Ink: ctrl + arrow);
+ * kitty / csi-u may add an event type: ESC [ 1 ; 5 : 1 D.
  */
 export function botCycleDirection(input: string, key: KeyFlags): 1 | -1 | null {
-  if (key.ctrl) return null;
-  const seq = /^(?:\x1b)?\x1b\[1;3(?::\d+)?([DC])$/.exec(input) ?? /^\x1b\x1b\[([DC])$/.exec(input);
+  if (key.meta || key.shift) return null;
+  const seq = /^(?:\x1b)?\[1;5(?::\d+)?([DC])$/.exec(input);
   if (seq) return seq[1] === "D" ? -1 : 1;
-  if (!key.meta) return null;
+  if (!key.ctrl) return null;
   if (key.leftArrow) return -1;
   if (key.rightArrow) return 1;
-  return null;
-}
-
-/** Alt+1..9 (ESC digit, or kitty CSI-u ESC [ <code> ; 3 u). Returns 1..9 or null. */
-export function botJumpNumber(input: string, key: KeyFlags): number | null {
-  if (key.ctrl) return null;
-  const legacy = /^\x1b([1-9])$/.exec(input);
-  if (legacy) return Number(legacy[1]);
-  const kitty = /^(?:\x1b)?\[(4[9-9]|5[0-7]);3(?::\d+)?u$/.exec(input);
-  if (kitty) return Number(kitty[1]) - 48;
-  if (key.meta && /^[1-9]$/.test(input)) return Number(input);
   return null;
 }
 
@@ -91,15 +73,15 @@ export function attentionItems(
   return out;
 }
 
-export const SWITCH_HINT = "Alt+←/→ switch bots";
-export const SWITCH_HINT_SHORT = "Alt+←/→ switch";
+export const SWITCH_HINT = "Ctrl+←/→ switch bots";
+export const SWITCH_HINT_SHORT = "Ctrl+←/→ switch";
 
 export type AttentionSegment = { text: string; tone: AttentionTone | "dim" };
 
 /**
  * Footer attention line as colored segments, fitted to `width` cells.
- * Nothing waiting: a quiet dim "Alt+←/→ switch bots".
- * Otherwise: "● Carmela needs you · ● Traktor 2 new · Alt+←/→ switch";
+ * Nothing waiting: a quiet dim "Ctrl+←/→ switch bots".
+ * Otherwise: "● Carmela needs you · ● Traktor 2 new · Ctrl+←/→ switch";
  * bots that do not fit collapse into a dim "+N".
  */
 export function attentionSegments(items: readonly AttentionItem[], width: number): AttentionSegment[] {

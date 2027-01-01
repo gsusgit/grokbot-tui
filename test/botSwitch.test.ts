@@ -5,9 +5,7 @@ import {
   attentionItems,
   attentionSegments,
   botCycleDirection,
-  botJumpNumber,
   cycleBot,
-  jumpBot,
   switchableBots,
 } from "../src/tui/botSwitch.js";
 import { capitalizeLabel } from "../src/tui/presence.js";
@@ -55,31 +53,13 @@ test("cycleBot walks lobby order and wraps; hidden current starts at the ends", 
   assert.equal(cycleBot([], "a", 1), undefined);
 });
 
-test("jumpBot picks the Nth bot in lobby order", () => {
-  const list = [bot("a"), bot("b"), bot("c")];
-  assert.equal(jumpBot(list, "a", 2)?.id, "b");
-  assert.equal(jumpBot(list, "b", 2), undefined);
-  assert.equal(jumpBot(list, "a", 9), undefined);
-});
-
-test("Alt+Left / Alt+Right are detected in legacy and kitty encodings", () => {
-  assert.equal(botCycleDirection("\x1b[1;3D", { meta: true, leftArrow: true }), -1);
-  assert.equal(botCycleDirection("\x1b[1;3C", { meta: true, rightArrow: true }), 1);
-  assert.equal(botCycleDirection("[1;3D", { meta: true, leftArrow: true }), -1);
-  assert.equal(botCycleDirection("\x1b[1;3:1C", {}), 1);
-  assert.equal(botCycleDirection("\x1b\x1b[D", {}), -1);
+test("Ctrl+Left / Ctrl+Right are detected; plain and Alt arrows are not", () => {
+  assert.equal(botCycleDirection("\x1b[1;5D", { ctrl: true, leftArrow: true }), -1);
+  assert.equal(botCycleDirection("\x1b[1;5C", { ctrl: true, rightArrow: true }), 1);
+  assert.equal(botCycleDirection("[1;5D", {}), -1);
+  assert.equal(botCycleDirection("\x1b[1;5:1C", {}), 1);
   assert.equal(botCycleDirection("\x1b[D", { leftArrow: true }), null);
-  assert.equal(botCycleDirection("\x1b[1;5D", { ctrl: true, leftArrow: true }), null);
-});
-
-test("Alt+1..9 are detected; plain digits are not", () => {
-  assert.equal(botJumpNumber("\x1b1", { meta: true }), 1);
-  assert.equal(botJumpNumber("\x1b9", { meta: true }), 9);
-  assert.equal(botJumpNumber("3", { meta: true }), 3);
-  assert.equal(botJumpNumber("[50;3u", {}), 2);
-  assert.equal(botJumpNumber("\x1b[57;3u", {}), 9);
-  assert.equal(botJumpNumber("3", {}), null);
-  assert.equal(botJumpNumber("\x1b0", { meta: true }), null);
+  assert.equal(botCycleDirection("\x1b[1;3D", { meta: true, leftArrow: true }), null);
 });
 
 test("attentionItems lists other bots that need you or have unread, in lobby order", () => {
@@ -102,14 +82,14 @@ test("attentionItems lists other bots that need you or have unread, in lobby ord
 
 test("attentionSegments: quiet hint when nothing waits, colored items plus switch hint", () => {
   const plain = (segs: { text: string }[]) => segs.map((s) => s.text).join("");
-  assert.equal(plain(attentionSegments([], 80)), "Alt+←/→ switch bots");
+  assert.equal(plain(attentionSegments([], 80)), "Ctrl+←/→ switch bots");
   const items = attentionItems(
     [bot("Carmela", { awaitingUser: true }), bot("Traktor", { unreadCount: 2 }), bot("me")],
     [],
     "me",
   );
   const segs = attentionSegments(items, 80);
-  assert.equal(plain(segs), "● Carmela needs you · ● Traktor 2 new · Alt+←/→ switch");
+  assert.equal(plain(segs), "● Carmela needs you · ● Traktor 2 new · Ctrl+←/→ switch");
   assert.deepEqual(
     segs.filter((s) => s.tone !== "dim").map((s) => s.tone),
     ["needs", "unread"],

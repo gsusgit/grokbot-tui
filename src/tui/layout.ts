@@ -27,6 +27,8 @@ export function turnAlign(_role: ChatTurn["role"]): TranscriptAlign {
 
 /** Horizontal padding (columns) inside each side of a user message block. */
 export const USER_BLOCK_PAD_X = 2;
+/** Left padding of your message blocks: room for " ❯  " (chevron with air on both sides). */
+export const USER_BLOCK_PAD_LEFT = 4;
 
 /** Both user and assistant wrap to this fraction of the transcript pane. */
 export const MESSAGE_WRAP_RATIO = 0.9;
@@ -220,7 +222,7 @@ export function turnsToRows(
     const align = turnAlign(turn.role);
     const isUser = turn.role === "user";
     // User turns sit in a padded background block: 2 cols left + 2 cols right.
-    const turnWidth = isUser ? Math.max(1, Math.min(bodyWidth, paneWidth - USER_BLOCK_PAD_X * 2)) : bodyWidth;
+    const turnWidth = isUser ? Math.max(1, Math.min(bodyWidth, paneWidth - USER_BLOCK_PAD_LEFT - USER_BLOCK_PAD_X)) : bodyWidth;
     const pending: TranscriptRow[] = [];
     if (isUser) pending.push({ kind: "pad", text: "", role: turn.role, align });
     if (ctx.isGroup === true && turn.role !== "user") {

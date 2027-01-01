@@ -17,6 +17,7 @@ import {
   TRANSCRIPT_PAD_BOTTOM,
   transcriptInnerHeight,
   transcriptPadBottom,
+  USER_BLOCK_PAD_LEFT,
   USER_BLOCK_PAD_X,
   turnsToRows,
   visibleTranscript,
@@ -225,10 +226,11 @@ test("only strings longer than 90% of the pane wrap, on both sides", () => {
   const pane = 40;
   const col = wrapWidth(pane);
   assert.equal(col, Math.max(1, Math.floor(pane * MESSAGE_WRAP_RATIO)));
-  const userFits = turnsToRows([{ id: "1", role: "user", speaker: "you", text: "x".repeat(col) }], pane, "Dev");
+  const userCol = Math.min(col, pane - USER_BLOCK_PAD_LEFT - USER_BLOCK_PAD_X);
+  const userFits = turnsToRows([{ id: "1", role: "user", speaker: "you", text: "x".repeat(userCol) }], pane, "Dev");
   assert.equal(userFits.filter((row) => row.kind === "body").length, 1);
   const userWraps = turnsToRows(
-    [{ id: "1", role: "user", speaker: "you", text: "x".repeat(col + 1) }],
+    [{ id: "1", role: "user", speaker: "you", text: "x".repeat(userCol + 1) }],
     pane,
     "Dev",
   );
@@ -359,9 +361,10 @@ test("long user and assistant lines wrap at 90% of the pane; short user starts a
   const botBodies = rows.filter((row) => row.kind === "body" && row.role === "assistant");
   assert.ok(userBodies.length > 1);
   assert.ok(botBodies.length > 1);
-  assert.ok(userBodies.every((row) => row.text.trimStart().length <= col));
+  const userCol = Math.min(col, pane - USER_BLOCK_PAD_LEFT - USER_BLOCK_PAD_X);
+  assert.ok(userBodies.every((row) => row.text.trimStart().length <= userCol));
   assert.ok(botBodies.every((row) => row.text.length <= col));
-  assert.ok(userBodies.some((row) => row.text.length === col), "longest user line is the 90% column");
+  assert.ok(userBodies.some((row) => row.text.length === userCol), "longest user line fills the user block column");
   assert.equal(firstContentCol(userBodies[0]?.text ?? "x"), 0);
   assert.ok(botBodies.some((row) => row.text.length === col));
   assert.equal(firstContentCol(botBodies[0]?.text ?? "x"), 0);
@@ -559,12 +562,12 @@ test("user turns are wrapped in background pad rows and wrap inside the horizont
   const bodies = wrapped.filter((row) => row.kind === "body");
   assert.ok(bodies.length > 1);
   assert.ok(
-    bodies.every((row) => row.text.length <= pane - USER_BLOCK_PAD_X * 2),
+    bodies.every((row) => row.text.length <= pane - USER_BLOCK_PAD_LEFT - USER_BLOCK_PAD_X),
     "user text leaves room for padding on both sides of the block",
   );
 
   const narrow = turnsToRows([{ id: "4", role: "user", speaker: "you", text: long }], 12, "Dev");
-  assert.ok(narrow.filter((row) => row.kind === "body").every((row) => row.text.length <= 12 - USER_BLOCK_PAD_X * 2));
+  assert.ok(narrow.filter((row) => row.kind === "body").every((row) => row.text.length <= 12 - USER_BLOCK_PAD_LEFT - USER_BLOCK_PAD_X));
 });
 
 test("chromeRows counts the 3-row header, the borderless prompt block, the gap, the footer, and the attention line", () => {

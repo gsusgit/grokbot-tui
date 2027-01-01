@@ -43,7 +43,7 @@ import {
 } from "./layout.js";
 import { IMAGE_CELL_ROWS, imagePlaceholder, supportsKittyGraphics } from "./images.js";
 import { loadUserBlockTheme, userSpanColor, type UserBlockTheme } from "./theme.js";
-import { USER_BLOCK_PAD_X } from "./layout.js";
+import { USER_BLOCK_PAD_LEFT, USER_BLOCK_PAD_X } from "./layout.js";
 import { Picture } from "./Picture.js";
 import {
   consumeMouseInput,
@@ -73,9 +73,7 @@ import {
   attentionItems,
   attentionSegments,
   botCycleDirection,
-  botJumpNumber,
   cycleBot,
-  jumpBot,
   switchableBots,
 } from "./botSwitch.js";
 
@@ -234,13 +232,13 @@ function withUserBlock(
   if (row.role !== "user" || row.kind === "empty") return node;
   return (
     <Box key={key} flexDirection="row" width="100%" flexShrink={0} backgroundColor={theme.background}>
-      <Box width={USER_BLOCK_PAD_X} flexShrink={0}>
+      <Box width={USER_BLOCK_PAD_LEFT} flexShrink={0}>
         {chevron ? (
           <Text color={theme.accent} backgroundColor={theme.background}>
-            {USER_CHEVRON + " "}
+            {(" " + USER_CHEVRON).padEnd(USER_BLOCK_PAD_LEFT)}
           </Text>
         ) : (
-          <Text backgroundColor={theme.background}>{" ".repeat(USER_BLOCK_PAD_X)}</Text>
+          <Text backgroundColor={theme.background}>{" ".repeat(USER_BLOCK_PAD_LEFT)}</Text>
         )}
       </Box>
       <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">
@@ -285,7 +283,7 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
     const isUser = row.role === "user";
     const bg = isUser && row.kind !== "empty" ? theme.background : undefined;
     if (row.kind === "picture" && isFullPictureRun(rows, i)) {
-      push(<Picture key={row.pictureId ?? `pic-${i}`} row={row} inner={isUser ? Math.max(1, inner - USER_BLOCK_PAD_X * 2) : inner} backgroundColor={bg} />, row);
+      push(<Picture key={row.pictureId ?? `pic-${i}`} row={row} inner={isUser ? Math.max(1, inner - USER_BLOCK_PAD_LEFT - USER_BLOCK_PAD_X) : inner} backgroundColor={bg} />, row);
       i += IMAGE_CELL_ROWS - 1;
       continue;
     }
@@ -955,13 +953,9 @@ export function Chat({
     }
     {
       const direction = botCycleDirection(input, key);
-      const jump = direction == null ? botJumpNumber(input, key) : null;
-      if (direction != null || jump != null) {
+      if (direction != null) {
         const list = switchableBots(liveRosterRef.current, sectionsRef.current);
-        const target =
-          direction != null
-            ? cycleBot(list, agentRef.current.id, direction)
-            : jumpBot(list, agentRef.current.id, jump!);
+        const target = cycleBot(list, agentRef.current.id, direction);
         if (target) onSelectBotRef.current?.(target);
         return;
       }
