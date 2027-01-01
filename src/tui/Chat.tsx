@@ -72,7 +72,9 @@ import { cursorCellStyle, useCursorBlink } from "./cursorBlink.js";
 import {
   attentionItems,
   attentionSegments,
+  activeBots,
   botCycleDirection,
+  visitedBots,
   cycleBot,
   switchableBots,
 } from "./botSwitch.js";
@@ -373,6 +375,9 @@ function renderTranscriptRows(rows: TranscriptRow[], inner: number, theme: UserB
   return out.map((node, k) => withUserBlock(owner[k]!, node, `block-${k}`, theme, chevrons[k] === true));
 }
 
+/** Unsent prompt per bot, so switching bots does not lose what you were typing. */
+const draftsByAgent = new Map<string, Draft>();
+
 export function Chat({
   client,
   agent,
@@ -389,7 +394,15 @@ export function Chat({
   const { stdout } = useStdout();
   const { columns, rows } = useWindowSize();
   const [turns, setTurns] = useState<ChatTurn[]>([]);
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  // Unsent drafts survive switching bots (kept per bot for this TUI session).
+  const [draft, setDraft] = useState<Draft>(() => draftsByAgent.get(agent.id) ?? EMPTY_DRAFT);
+  useEffect(() => {
+    if (draft.text.length > 0) draftsByAgent.set(agent.id, draft);
+    else draftsByAgent.delete(agent.id);
+  }, [agent.id, draft]);
+  useEffect(() => {
+    visitedBots.add(agent.id);
+  }, [agent.id]);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [scrollOffset, setScrollOffset] = useState(0);
   const [liveRoster, setLiveRoster] = useState(roster);
@@ -954,7 +967,7 @@ export function Chat({
     {
       const direction = botCycleDirection(input, key);
       if (direction != null) {
-        const list = switchableBots(liveRosterRef.current, sectionsRef.current);
+        const list = activeBots(switchableBots(liveRosterRef.current, sectionsRef.current), agentRef.current.id);
         const target = cycleBot(list, agentRef.current.id, direction);
         if (target) onSelectBotRef.current?.(target);
         return;

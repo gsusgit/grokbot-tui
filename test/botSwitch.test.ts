@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Agent, SidebarSection } from "../src/client/types.js";
 import {
+  activeBots,
   attentionItems,
   attentionSegments,
   botCycleDirection,
@@ -97,4 +98,19 @@ test("attentionSegments: quiet hint when nothing waits, colored items plus switc
   const narrow = plain(attentionSegments(items, 30));
   assert.ok(narrow.length <= 30, narrow);
   assert.match(narrow, /\+1$/);
+});
+
+test("activeBots keeps the open chat, visited bots and bots with a status, in order", () => {
+  const list = [
+    bot("idle"),
+    bot("needs", { awaitingUser: true }),
+    bot("current"),
+    bot("unread", { unreadCount: 2 }),
+    bot("visited"),
+    bot("idle2"),
+  ];
+  assert.deepEqual(
+    activeBots(list, "current", new Set(["visited"])).map((a) => a.id),
+    ["needs", "current", "unread", "visited"],
+  );
 });

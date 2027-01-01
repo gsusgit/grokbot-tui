@@ -1,6 +1,6 @@
 import type { Agent, SidebarSection } from "../client/types.js";
 import { pickerItems } from "./roster.js";
-import { displayWidth, fitText } from "./lobby.js";
+import { displayWidth, fitText, rowStatus } from "./lobby.js";
 
 /**
  * Bots you can jump between from a chat, in the order the lobby lists them
@@ -9,6 +9,21 @@ import { displayWidth, fitText } from "./lobby.js";
  */
 export function switchableBots(agents: readonly Agent[], sections: readonly SidebarSection[] = []): Agent[] {
   return pickerItems([...agents], sections).filter((agent) => agent.isHiddenFromSidebar !== true);
+}
+
+/** Bots opened in this TUI session; they stay in the Ctrl+←/→ cycle. */
+export const visitedBots = new Set<string>();
+
+/**
+ * Active bots for Ctrl+←/→: the open chat, bots opened this session, and bots
+ * that need you, are working or have unread messages. Lobby order is kept.
+ */
+export function activeBots(
+  list: readonly Agent[],
+  currentId: string,
+  visited: ReadonlySet<string> = visitedBots,
+): Agent[] {
+  return list.filter((agent) => agent.id === currentId || visited.has(agent.id) || rowStatus(agent) !== null);
 }
 
 /**
