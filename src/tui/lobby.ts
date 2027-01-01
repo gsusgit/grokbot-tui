@@ -38,10 +38,10 @@ export function padStart(text: string, width: number): string {
   return " ".repeat(Math.max(0, width - displayWidth(text))) + text;
 }
 
-/** Compact two-line GROK BOT wordmark. */
+/** Compact two-line GROK wordmark. */
 export const WORDMARK: readonly string[] = [
-  "▄▀▀▀ █▀▀▄ ▄▀▀▄ █ ▄▀  ███▄ ▄▀▀▄ ▀█▀",
-  "▀▄██ █▀▀▄ ▀▄▄▀ █▀▀▄  █▄▄█ ▀▄▄▀  █",
+  "█▀▀ █▀█ █▀█ █▄▀",
+  "█▄█ █▀▄ █▄█ █ █",
 ];
 /** Align the wordmark with the content inside the bots container. */
 export const HEADER_LEFT_PADDING = 2;
@@ -49,7 +49,7 @@ export const WORDMARK_WIDTH = displayWidth(WORDMARK[0]!);
 
 /** Left-aligned, borderless header followed by one blank row above the bots container. */
 export function lobbyHeader(metrics: LobbyMetrics): string[] {
-  const content = metrics.compact ? ["GROK BOT"] : WORDMARK;
+  const content = metrics.compact ? ["GROK"] : WORDMARK;
   const left = HEADER_LEFT_PADDING;
   return [
     ...content.map((line) => padEnd(" ".repeat(left) + fitText(line, metrics.width - left), metrics.width)),

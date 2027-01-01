@@ -59,7 +59,7 @@ test("lobby metrics: header + container + footer fill the terminal exactly", () 
 
 test("wordmark is two compact lines of widely supported glyphs", () => {
   assert.equal(WORDMARK.length, 2);
-  assert.equal(WORDMARK_WIDTH, 34);
+  assert.equal(WORDMARK_WIDTH, 15);
   for (const line of WORDMARK) {
     assert.ok(displayWidth(line) <= WORDMARK_WIDTH);
     assert.ok(displayWidth(line) >= WORDMARK_WIDTH - 1);
@@ -155,7 +155,7 @@ for (const [columns, rows] of [[90, 30], [45, 14], [60, 20], [40, 12], [70, 18],
     assert.ok(!lines.slice(0, m.headerHeight).some((line) => line.includes("Pick a bot")));
     const headerLines = lines.slice(0, m.headerHeight);
     const header = headerLines.join("\n");
-    const expected = m.compact ? ["GROK BOT"] : WORDMARK;
+    const expected = m.compact ? ["GROK"] : WORDMARK;
     assert.equal(headerLines.length, expected.length + 1);
     expected.forEach((line, i) => {
       assert.equal(headerLines[i]!.trimEnd(), "  " + line);
