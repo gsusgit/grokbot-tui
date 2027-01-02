@@ -453,6 +453,19 @@ export function Chat({
   const transcriptRevisionRef = useRef(0);
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  // Keep draftRef current synchronously across back-to-back useInput events in the
+  // same stdin chunk (e.g. held Backspace split into multiple \x7f events by Ink).
+  const setDraftSync = useCallback((next: Draft) => {
+    if (next.text === draftRef.current.text && next.caret === draftRef.current.caret) return;
+    draftRef.current = next;
+    setDraft(next);
+  }, []);
+  const updateDraftSync = useCallback((fn: (prev: Draft) => Draft) => {
+    const next = fn(draftRef.current);
+    if (next.text === draftRef.current.text && next.caret === draftRef.current.caret) return;
+    draftRef.current = next;
+    setDraft(next);
+  }, []);
   const statusRef = useRef(status);
   statusRef.current = status;
   const agentRef = useRef(agent);
@@ -510,9 +523,10 @@ export function Chat({
       (menuOpen ? Math.min(mentionMatches.length, MAX_VISIBLE_MENTIONS) : 0),
   );
   // Detected once: foot/tmux without Kitty graphics gets a one-line image label, not a blank reserved block.
-  const activeQuestion = activeQuestionAtBottom(turns);
+  const activeQuestion = useMemo(() => activeQuestionAtBottom(turns), [turns]);
+  const draftEmpty = draft.text.length === 0;
   const questionNavActive =
-    activeQuestion != null && draft.text.length === 0 && !menuOpen && status.kind !== "loading";
+    activeQuestion != null && draftEmpty && !menuOpen && status.kind !== "loading";
   const questionFocusIndex =
     activeQuestion && questionFocus?.entryId === activeQuestion.entryId
       ? Math.min(questionFocus.index, activeQuestion.optionCount - 1)
@@ -523,15 +537,19 @@ export function Chat({
       ? { entryId: activeQuestion.entryId, optionCount: activeQuestion.optionCount, index: questionFocusIndex }
       : null;
   const kittyGraphics = useMemo(() => supportsKittyGraphics(), []);
+  // Keyed on scalar questionFocus fields (not draft.text) so typing/deleting in the
+  // prompt never re-parses Markdown or re-wraps the transcript history.
+  const activeQuestionId = draftEmpty && activeQuestion ? activeQuestion.entryId : null;
+  const activeQuestionFocusIdx = activeQuestionId ? questionFocusIndex : -1;
   const allRows = useMemo(
     () => turnsToRows(turns, inner, labelCtx, {
       paintImages: kittyGraphics,
       questionFocus:
-        draft.text.length === 0 && activeQuestion
-          ? { entryId: activeQuestion.entryId, index: questionFocusIndex }
+        activeQuestionId != null
+          ? { entryId: activeQuestionId, index: activeQuestionFocusIdx }
           : null,
     }),
-    [turns, inner, labelCtx, kittyGraphics, draft.text, activeQuestion, questionFocusIndex],
+    [turns, inner, labelCtx, kittyGraphics, activeQuestionId, activeQuestionFocusIdx],
   );
   const rowCount = allRows.length;
   const prevRowCountRef = useRef(rowCount);
@@ -845,23 +863,23 @@ export function Chat({
   const runCommand = useCallback(
     async (command: ChatCommand) => {
       if (command.type === "copy") {
-        setDraft(EMPTY_DRAFT);
+        setDraftSync(EMPTY_DRAFT);
         const text = latestMessageText(turnsRef.current, command.which);
         copyText(text, command.which === "user" ? "latest message from you" : "latest reply");
         return;
       }
       if (command.type === "select") {
-        setDraft(EMPTY_DRAFT);
+        setDraftSync(EMPTY_DRAFT);
         toggleSelectMode();
         return;
       }
       if (command.type === "bots") {
-        setDraft(EMPTY_DRAFT);
+        setDraftSync(EMPTY_DRAFT);
         openSwitcherRef.current();
         return;
       }
       if (command.type === "stop") {
-        setDraft(EMPTY_DRAFT);
+        setDraftSync(EMPTY_DRAFT);
         void client.interrupt(agentId).catch(() => undefined);
         showNotice("Stop requested");
         return;
@@ -871,7 +889,7 @@ export function Chat({
         return;
       }
       transcriptRevisionRef.current += 1;
-      setDraft(EMPTY_DRAFT);
+      setDraftSync(EMPTY_DRAFT);
       setScrollOffset(0);
       setStatus({ kind: "sending" });
       try {
@@ -911,7 +929,7 @@ export function Chat({
       };
       setTurns((current) => [...current, optimistic]);
       turnsRef.current = [...turnsRef.current, optimistic];
-      setDraft(EMPTY_DRAFT);
+      setDraftSync(EMPTY_DRAFT);
       setScrollOffset(0);
       setStatus({ kind: "idle" });
       syncPresence(agentRef.current, liveRosterRef.current, turnsRef.current);
@@ -997,7 +1015,7 @@ export function Chat({
     if (isCtrlKey(input, key, "c")) {
       if (draftRef.current.text.length > 0) {
         // First Ctrl+C with text clears the prompt instead of quitting.
-        setDraft(EMPTY_DRAFT);
+        setDraftSync(EMPTY_DRAFT);
         exitConfirmRef.current.disarm();
         return;
       }
@@ -1032,7 +1050,7 @@ export function Chat({
       if (key.tab || (key.return && !key.shift)) {
         const pick =
           mentionMatches.length === 1 ? mentionMatches[0] : mentionMatches[mentionIndex] ?? mentionMatches[0];
-        if (pick) setDraft((value) => completeMention(value.text, pick, value.caret));
+        if (pick) updateDraftSync((value) => completeMention(value.text, pick, value.caret));
         return;
       }
     }
@@ -1104,9 +1122,9 @@ export function Chat({
       void readClipboardPaste()
         .then((clip) => {
           if (clip.kind === "image") {
-            setDraft((value) => insertPastedImagePath(value.text, value.caret, clip.path));
+            updateDraftSync((value) => insertPastedImagePath(value.text, value.caret, clip.path));
           } else if (clip.kind === "text") {
-            setDraft((value) => insertAt(value.text, value.caret, clip.text));
+            updateDraftSync((value) => insertAt(value.text, value.caret, clip.text));
           }
         })
         .catch(() => undefined);
@@ -1117,7 +1135,7 @@ export function Chat({
     if (cmd.type === "set") {
       const busyEdit = current.kind === "loading";
       if (busyEdit && cmd.draft.text !== draftRef.current.text) return;
-      setDraft(cmd.draft);
+      setDraftSync(cmd.draft);
       return;
     }
     if (cmd.type === "send") {
@@ -1126,11 +1144,11 @@ export function Chat({
       return;
     }
     if (isCtrlKey(input, key, "a")) {
-      setDraft((value) => ({ text: value.text, caret: 0 }));
+      updateDraftSync((value) => ({ text: value.text, caret: 0 }));
       return;
     }
     if (isCtrlKey(input, key, "e")) {
-      setDraft((value) => ({ text: value.text, caret: value.text.length }));
+      updateDraftSync((value) => ({ text: value.text, caret: value.text.length }));
       return;
     }
     if (current.kind === "loading") {
@@ -1138,7 +1156,7 @@ export function Chat({
     }
     if (key.ctrl || key.meta || key.super) return;
     const chunk = printableChunk(input);
-    if (chunk) setDraft((value) => insertAt(value.text, value.caret, chunk));
+    if (chunk) updateDraftSync((value) => insertAt(value.text, value.caret, chunk));
   });
 
   // Transcript heuristics expire by age (60s), so re-check presence on a slow tick too.
@@ -1152,6 +1170,19 @@ export function Chat({
   const view = useMemo(
     () => visibleTranscript(allRows, lineBudget, scrollOffset),
     [allRows, lineBudget, scrollOffset],
+  );
+  const transcriptNodes = useMemo(
+    () => renderTranscriptRows(view.rows, inner, userBlock),
+    [view.rows, inner, userBlock],
+  );
+  const readStateKey = client.rosterCacheKey ?? client.source;
+  const attentionList = useMemo(
+    () =>
+      attentionSegments(
+        attentionItems(applyReadMarks(liveRoster, loadReadMarks(readStateKey)), sections, agentId),
+        Math.max(1, width - 2),
+      ),
+    [liveRoster, readStateKey, sections, agentId, width, turns],
   );
   const canType = status.kind !== "sending" && status.kind !== "loading";
   const busy = status.kind === "sending";
@@ -1244,7 +1275,7 @@ export function Chat({
           ) : (
             <>
               {view.clipped ? <Text dimColor>···</Text> : null}
-              {renderTranscriptRows(view.rows, inner, userBlock)}
+              {transcriptNodes}
               {view.moreBelow ? <Text dimColor>···</Text> : null}
             </>
           )}
@@ -1374,14 +1405,7 @@ export function Chat({
       {/* Always one row, so the layout does not jump when another bot needs you. */}
       <Box height={1} overflow="hidden" paddingX={1}>
         <Text wrap="truncate">
-          {attentionSegments(
-            attentionItems(
-              applyReadMarks(liveRoster, loadReadMarks(client.rosterCacheKey ?? client.source)),
-              sections,
-              agentId,
-            ),
-            Math.max(1, width - 2),
-          ).map((segment, i) => (
+          {attentionList.map((segment, i) => (
             <Text
               key={i}
               color={segment.tone === "needs" ? "yellow" : segment.tone === "unread" ? "magenta" : undefined}

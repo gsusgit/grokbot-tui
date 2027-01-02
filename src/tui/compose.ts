@@ -16,16 +16,20 @@ export function insertAt(text: string, caret: number, chunk: string): { text: st
   return { text: text.slice(0, c) + chunk + text.slice(c), caret: c + chunk.length };
 }
 
-export function deleteBackward(text: string, caret: number): { text: string; caret: number } {
+export function deleteBackward(text: string, caret: number, count = 1): { text: string; caret: number } {
   const c = clampCaret(caret, text.length);
-  if (c <= 0) return { text, caret: 0 };
-  return { text: text.slice(0, c - 1) + text.slice(c), caret: c - 1 };
+  const n = Math.max(0, Math.floor(count));
+  if (c <= 0 || n === 0) return { text, caret: c };
+  const start = Math.max(0, c - n);
+  return { text: text.slice(0, start) + text.slice(c), caret: start };
 }
 
-export function deleteForward(text: string, caret: number): { text: string; caret: number } {
+export function deleteForward(text: string, caret: number, count = 1): { text: string; caret: number } {
   const c = clampCaret(caret, text.length);
-  if (c >= text.length) return { text, caret: c };
-  return { text: text.slice(0, c) + text.slice(c + 1), caret: c };
+  const n = Math.max(0, Math.floor(count));
+  if (c >= text.length || n === 0) return { text, caret: c };
+  const end = Math.min(text.length, c + n);
+  return { text: text.slice(0, c) + text.slice(end), caret: c };
 }
 
 export function moveCaret(caret: number, length: number, delta: number): number {
@@ -289,16 +293,17 @@ export function handleComposeKey(
   width: number,
   input = "",
 ): ComposeCommand {
-  const laid = layoutCompose(draft.text, draft.caret, width);
+  let laid: ComposeLayout | undefined;
+  const getLaid = () => (laid ??= layoutCompose(draft.text, draft.caret, width));
 
   if (isCommand(key) && (key.backspace || key.delete)) {
     return { type: "set", draft: { text: "", caret: 0 } };
   }
   if (isCommand(key) && key.leftArrow) {
-    return { type: "set", draft: { text: draft.text, caret: lineStartCaret(laid) } };
+    return { type: "set", draft: { text: draft.text, caret: lineStartCaret(getLaid()) } };
   }
   if (isCommand(key) && key.rightArrow) {
-    return { type: "set", draft: { text: draft.text, caret: lineEndCaret(laid, draft.text.length) } };
+    return { type: "set", draft: { text: draft.text, caret: lineEndCaret(getLaid(), draft.text.length) } };
   }
   if (key.upArrow && !key.ctrl && !isCommand(key)) {
     const caret = moveCaretVertical(draft.text, draft.caret, width, -1);
@@ -320,10 +325,10 @@ export function handleComposeKey(
     return { type: "set", draft: { text: draft.text, caret } };
   }
   if (key.home || input === "\x1b[H" || input === "\x1b[1~" || input === "\x1b[7~") {
-    return { type: "set", draft: { text: draft.text, caret: lineStartCaret(laid) } };
+    return { type: "set", draft: { text: draft.text, caret: lineStartCaret(getLaid()) } };
   }
   if (key.end || input === "\x1b[F" || input === "\x1b[4~" || input === "\x1b[8~") {
-    return { type: "set", draft: { text: draft.text, caret: lineEndCaret(laid, draft.text.length) } };
+    return { type: "set", draft: { text: draft.text, caret: lineEndCaret(getLaid(), draft.text.length) } };
   }
   if (key.leftArrow && !key.ctrl && !isCommand(key)) {
     return { type: "set", draft: { text: draft.text, caret: moveCaret(draft.caret, draft.text.length, -1) } };
@@ -336,7 +341,7 @@ export function handleComposeKey(
   if ((key.return && (key.shift || key.meta)) || lineFeedWithoutReturn || ctrlJ || isShiftEnterSequence(input)) {
     return { type: "set", draft: insertAt(draft.text, draft.caret, "\n") };
   }
-  if (key.backspace && (key.ctrl || key.meta || input === "\b" || input === "\x1b\x7f")) {
+  if (key.backspace && (key.ctrl || key.meta || input === "\x08" || input === "\x1b\x7f")) {
     return { type: "set", draft: deleteWordBackward(draft.text, draft.caret) };
   }
   if (key.delete && key.ctrl && !isCommand(key)) {
@@ -351,11 +356,15 @@ export function handleComposeKey(
   if (key.return || input === "\r") {
     return { type: "send" };
   }
-  if (key.backspace) {
-    return { type: "set", draft: deleteBackward(draft.text, draft.caret) };
+  // Repeated backspace/delete bytes arriving in one chunk delete N characters.
+  if (key.backspace || /^\x7f+$/.test(input) || /^\x08{2,}$/.test(input)) {
+    const count = /^\x7f+$/.test(input) || /^\x08+$/.test(input) ? input.length : 1;
+    return { type: "set", draft: deleteBackward(draft.text, draft.caret, count) };
   }
-  if (key.delete) {
-    return { type: "set", draft: deleteForward(draft.text, draft.caret) };
+  if (key.delete || /^(?:\x1b\[3~)+$/.test(input)) {
+    const matches = input.match(/\x1b\[3~/g);
+    const count = matches && matches.length > 0 ? matches.length : 1;
+    return { type: "set", draft: deleteForward(draft.text, draft.caret, count) };
   }
   return { type: "unhandled" };
 }

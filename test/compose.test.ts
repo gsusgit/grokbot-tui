@@ -326,3 +326,26 @@ test("consecutive Shift+Enter keeps one visual row per blank draft line", () => 
   assert.equal(composeDisplayLine("hola"), "hola");
   assert.deepEqual(splitLineAtCaret("", 0), { before: "", cell: " ", after: "" });
 });
+
+test("deleteBackward and deleteForward support batched counts and clamp to bounds", () => {
+  assert.deepEqual(deleteBackward("abcdef", 6, 3), { text: "abc", caret: 3 });
+  assert.deepEqual(deleteBackward("abcdef", 2, 5), { text: "cdef", caret: 0 });
+  assert.deepEqual(deleteBackward("abcdef", 0, 3), { text: "abcdef", caret: 0 });
+  assert.deepEqual(deleteForward("abcdef", 1, 3), { text: "aef", caret: 1 });
+  assert.deepEqual(deleteForward("abcdef", 4, 10), { text: "abcd", caret: 4 });
+  assert.deepEqual(deleteForward("abcdef", 6, 3), { text: "abcdef", caret: 6 });
+});
+
+test("handleComposeKey deletes N characters for batched backspace/delete chunks", () => {
+  const draft = { text: "hello world", caret: 11 };
+  const bs3 = handleComposeKey({ backspace: true }, draft, 60, "\x7f\x7f\x7f");
+  assert.deepEqual(bs3, { type: "set", draft: { text: "hello wo", caret: 8 } });
+  const rawBs4 = handleComposeKey({}, draft, 60, "\x7f\x7f\x7f\x7f");
+  assert.deepEqual(rawBs4, { type: "set", draft: { text: "hello w", caret: 7 } });
+  const rawCtrlH2 = handleComposeKey({}, draft, 60, "\x08\x08");
+  assert.deepEqual(rawCtrlH2, { type: "set", draft: { text: "hello wor", caret: 9 } });
+  const del2 = handleComposeKey({ delete: true }, { text: "hello world", caret: 5 }, 60, "\x1b[3~\x1b[3~");
+  assert.deepEqual(del2, { type: "set", draft: { text: "helloorld", caret: 5 } });
+  const rawDel3 = handleComposeKey({}, { text: "hello world", caret: 0 }, 60, "\x1b[3~\x1b[3~\x1b[3~");
+  assert.deepEqual(rawDel3, { type: "set", draft: { text: "lo world", caret: 0 } });
+});
