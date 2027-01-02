@@ -81,6 +81,8 @@ async function main(argv: string[]): Promise<void> {
     </InkPictureProvider>,
     {
       alternateScreen: true,
+      // Diff changed lines instead of redrawing the entire terminal on every tick.
+      incrementalRendering: true,
       // Ctrl+C is handled by the screens: clear the prompt, or press twice to exit.
       exitOnCtrlC: false,
       // Disambiguate only (Shift+Enter). Full CSI-u leaks into the compose box.

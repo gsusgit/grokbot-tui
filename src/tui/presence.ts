@@ -25,12 +25,22 @@ export const NEEDS_YOU_FALLBACK = "Needs you";
 
 /** Spinner frames for the working line (advanced by the chat on a timer). */
 export const WORKING_SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
-export const WORKING_SPINNER_MS = 100;
+export const WORKING_SPINNER_MS = 150;
 /**
- * Gap between roster polls while a chat is open. listAgents returns in ~0.4s on the
- * desktop gateway, so a short gap keeps `currentActivity` / running state live.
+ * Gap between roster polls while a chat is open and at least one bot is active.
+ * listAgents returns in ~0.4s on the desktop gateway, so a short gap keeps
+ * `currentActivity` / running state live.
  */
 export const ROSTER_LIVE_POLL_MS = 1_500;
+/** Slower roster poll cadence when the chat and all known bots are idle. */
+export const ROSTER_IDLE_POLL_MS = 4_000;
+
+export function rosterPollDelayMs(roster: readonly Agent[], chatBusy: boolean): number {
+  if (chatBusy || roster.some((row) => row.isRunning === true)) {
+    return ROSTER_LIVE_POLL_MS;
+  }
+  return ROSTER_IDLE_POLL_MS;
+}
 
 export function workingSpinnerFrame(tick: number): string {
   const n = WORKING_SPINNER_FRAMES.length;

@@ -137,6 +137,7 @@ import {
   chatPresence,
   cornerStatus,
   cornerToneColor,
+  rosterPollDelayMs,
   WORKING_SPINNER_MS,
   workingSpinnerFrame,
   type ChatPresence,
@@ -252,7 +253,7 @@ function withUserBlock(
           <Text backgroundColor={theme.background}>{" ".repeat(USER_BLOCK_PAD_LEFT)}</Text>
         )}
       </Box>
-      <Box flexDirection="column" flexGrow={1} flexShrink={1} overflow="hidden">
+      <Box flexDirection="column" flexGrow={1} flexShrink={1} overflowY="hidden">
         {node}
       </Box>
       <Box width={USER_BLOCK_PAD_X} flexShrink={0}>
@@ -777,17 +778,19 @@ export function Chat({
           const before = turnsRef.current;
           const merged = mergePolledTranscript(before, snapshot.history!);
           appliedChange = merged !== before;
-          // Keep the loop's view of turns current for pacing; render will sync the ref.
-          turnsRef.current = merged;
-          paceTurns = merged;
-          setTurns((prev) => {
-            if (prev === before) return merged;
-            const remixed = mergePolledTranscript(prev, snapshot.history!);
-            turnsRef.current = remixed;
-            paceTurns = remixed;
-            return remixed;
-          });
-          scheduleImageHydrate(paceTurns);
+          if (appliedChange) {
+            // Keep the loop's view of turns current for pacing; render will sync the ref.
+            turnsRef.current = merged;
+            paceTurns = merged;
+            setTurns((prev) => {
+              if (prev === before) return merged;
+              const remixed = mergePolledTranscript(prev, snapshot.history!);
+              turnsRef.current = remixed;
+              paceTurns = remixed;
+              return remixed;
+            });
+            scheduleImageHydrate(paceTurns);
+          }
         }
         const answering =
           answeringMemberNames(agentRef.current, liveRosterRef.current, paceTurns).length > 0;
@@ -843,8 +846,12 @@ export function Chat({
         }
         const delayAbort = new AbortController();
         rosterDelayAbortRef.current = delayAbort;
+        const rosterWaitMs = rosterPollDelayMs(
+          liveRosterRef.current,
+          presenceRef.current.kind !== "idle" || statusRef.current.kind !== "idle",
+        );
         try {
-          await delay(ROSTER_LIVE_POLL_MS, undefined, { signal: delayAbort.signal });
+          await delay(rosterWaitMs, undefined, { signal: delayAbort.signal });
         } catch {
           return;
         } finally {
@@ -1214,10 +1221,10 @@ export function Chat({
   const cornerColor = cornerToneColor(corner.tone, userBlock.accent);
 
   return (
-    <Box flexDirection="column" width={width} height={height} overflow="hidden">
-      <Box flexDirection="column" height={HEADER_ROWS} paddingX={1} overflow="hidden" flexShrink={0}>
+    <Box flexDirection="column" width={width} height={height} overflowY="hidden">
+      <Box flexDirection="column" height={HEADER_ROWS} paddingX={1} overflowY="hidden" flexShrink={0}>
         {/* GROK wordmark on the left; status top-right, bot name bottom-right. */}
-        <Box justifyContent="space-between" height={1} overflow="hidden">
+        <Box justifyContent="space-between" height={1} overflowY="hidden">
           <Text bold wrap="truncate">
             {WORDMARK[0]}
           </Text>
@@ -1235,7 +1242,7 @@ export function Chat({
             </Text>
           </Text>
         </Box>
-        <Box justifyContent="space-between" height={1} overflow="hidden">
+        <Box justifyContent="space-between" height={1} overflowY="hidden">
           <Text bold wrap="truncate">
             {WORDMARK[1]}
           </Text>
@@ -1264,7 +1271,7 @@ export function Chat({
         height={transcriptH}
         flexGrow={1}
         flexShrink={1}
-        overflow="hidden"
+        overflowY="hidden"
       >
         <Box flexDirection="column" flexShrink={0}>
           {status.kind === "error" ? <Text color="red">{status.message}</Text> : null}
@@ -1310,7 +1317,7 @@ export function Chat({
       ) : null}
 
       {presence.kind !== "idle" ? (
-        <Box height={1} marginX={1} marginTop={1} marginBottom={1} overflow="hidden" flexShrink={0}>
+        <Box height={1} marginX={1} marginTop={1} marginBottom={1} overflowY="hidden" flexShrink={0}>
           <Text wrap="truncate">
             {presence.kind === "needs-you" ? (
               <Text color="red" bold>
@@ -1333,7 +1340,7 @@ export function Chat({
         paddingY={0}
         backgroundColor={userBlock.promptBackground}
         height={composeInner + 2 * COMPOSE_PAD_Y}
-        overflow="hidden"
+        overflowY="hidden"
         flexShrink={0}
       >
         {/* Borderless block: 1 full padding row above the text, painted edge to edge. */}
@@ -1383,7 +1390,7 @@ export function Chat({
         </Text>
       </Box>
 
-      <Box height={1} marginTop={1} overflow="hidden" paddingX={1}>
+      <Box height={1} marginTop={1} overflowY="hidden" paddingX={1}>
         {exitConfirm.armed ? (
           <Text color="red" bold wrap="truncate">
             {EXIT_CONFIRM_HINT}
@@ -1403,7 +1410,7 @@ export function Chat({
       </Box>
 
       {/* Always one row, so the layout does not jump when another bot needs you. */}
-      <Box height={1} overflow="hidden" paddingX={1}>
+      <Box height={1} overflowY="hidden" paddingX={1}>
         <Text wrap="truncate">
           {attentionList.map((segment, i) => (
             <Text

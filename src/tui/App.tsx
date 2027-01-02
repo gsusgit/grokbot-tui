@@ -95,8 +95,8 @@ function BootScreen({ note }: { note: string }) {
   }, []);
   // Centered splash: GROK wordmark, then the working spinner with the boot step.
   return (
-    <Box flexDirection="column" width={width} height={height} overflow="hidden">
-      <Box flexDirection="column" flexGrow={1} alignItems="center" justifyContent="center" overflow="hidden">
+    <Box flexDirection="column" width={width} height={height} overflowY="hidden">
+      <Box flexDirection="column" flexGrow={1} alignItems="center" justifyContent="center" overflowY="hidden">
         {WORDMARK.map((line, i) => (
           <Text key={i} bold>
             {line}

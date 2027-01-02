@@ -225,15 +225,15 @@ export function Picker({ agents, sections = NO_SECTIONS, refreshing = false, onS
   const right = scrollLabel(selectedIndex + 1, items.length, above, below);
 
   return (
-    <Box flexDirection="column" width={width} height={height} overflow="hidden">
-      <Box flexDirection="column" width={width} height={metrics.headerHeight} flexShrink={0} overflow="hidden">
+    <Box flexDirection="column" width={width} height={height} overflowY="hidden">
+      <Box flexDirection="column" width={width} height={metrics.headerHeight} flexShrink={0} overflowY="hidden">
         {lobbyHeader(metrics).map((line, i) => (
           <Text key={i} bold wrap="truncate-end">
             {line}
           </Text>
         ))}
       </Box>
-      <Box flexDirection="column" height={metrics.listHeight} overflow="hidden">
+      <Box flexDirection="column" height={metrics.listHeight} overflowY="hidden">
         <FrameTop width={width} title="Pick a bot" right={right} />
         {Array.from({ length: LIST_TOP_PADDING }, (_, i) => (
           <Box key={`pad-${i}`}>
@@ -245,7 +245,7 @@ export function Picker({ agents, sections = NO_SECTIONS, refreshing = false, onS
         {bodyRows}
         <Text color="gray">{frameBottom(width)}</Text>
       </Box>
-      <Box paddingX={1} height={metrics.footerHeight} overflow="hidden">
+      <Box paddingX={1} height={metrics.footerHeight} overflowY="hidden">
         {exitConfirm.armed ? (
           <Text color="red" bold wrap="truncate-end">
             {EXIT_CONFIRM_HINT}

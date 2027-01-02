@@ -10,23 +10,51 @@ export function shouldPollTranscript(kind: string): boolean {
   return kind !== "sending" && kind !== "loading";
 }
 
-function imageSig(turn: ChatTurn): string {
-  return (turn.images ?? [])
-    .map((image) => `${image.alt ?? ""}\0${image.path ?? ""}\0${image.mime ?? ""}`)
-    .join("\x01");
+function sameImages(a: ChatImage[] | undefined, b: ChatImage[] | undefined): boolean {
+  const al = a?.length ?? 0;
+  const bl = b?.length ?? 0;
+  if (al !== bl) return false;
+  for (let i = 0; i < al; i++) {
+    const ai = a![i]!;
+    const bi = b![i]!;
+    if ((ai.alt ?? "") !== (bi.alt ?? "") || (ai.path ?? "") !== (bi.path ?? "") || (ai.mime ?? "") !== (bi.mime ?? "")) {
+      return false;
+    }
+  }
+  return true;
 }
 
-function turnSig(turn: ChatTurn): string {
-  return `${turn.id}\0${turn.role}\0${turn.speaker}\0${turn.text}\0${imageSig(turn)}\0${turn.reactions?.join("") ?? ""}\0${turn.quote ?? ""}`;
+function sameReactions(a: string[] | undefined, b: string[] | undefined): boolean {
+  const al = a?.length ?? 0;
+  const bl = b?.length ?? 0;
+  if (al !== bl) return false;
+  for (let i = 0; i < al; i++) {
+    if (a![i] !== b![i]) return false;
+  }
+  return true;
+}
+
+function sameTurn(a: ChatTurn, b: ChatTurn): boolean {
+  if (a === b) return true;
+  return (
+    a.id === b.id &&
+    a.role === b.role &&
+    a.speaker === b.speaker &&
+    a.text === b.text &&
+    (a.quote ?? "") === (b.quote ?? "") &&
+    sameReactions(a.reactions, b.reactions) &&
+    sameImages(a.images, b.images)
+  );
 }
 
 /** True when a polled snapshot is worth replacing the on-screen turns. */
 export function transcriptChanged(prev: ChatTurn[], next: ChatTurn[]): boolean {
+  if (prev === next) return false;
   if (prev.length !== next.length) return true;
   for (let i = 0; i < prev.length; i++) {
     const a = prev[i];
     const b = next[i];
-    if (a == null || b == null || turnSig(a) !== turnSig(b)) return true;
+    if (a == null || b == null || !sameTurn(a, b)) return true;
   }
   return false;
 }
